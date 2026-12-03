@@ -73,7 +73,53 @@ router.get(
         });
     }
 );
+/* ==========================================================
+   LISTE DES PRODUITS
+========================================================== */
 
+router.get(
+    "/produits",
+    verifyToken,
+    requireAdmin,
+    (request, response) =>
+    {
+        database.query(
+            `
+                SELECT
+                    id,
+                    reference,
+                    nom,
+                    description,
+                    est_disponible
+
+                FROM produit
+
+                ORDER BY nom ASC
+            `,
+            (error, products) =>
+            {
+                if (error)
+                {
+                    console.error(
+                        error
+                    );
+
+                    response.status(500).json({
+                        error:
+                            "Erreur serveur"
+                    });
+
+                    return;
+                }
+
+                response.status(200).json({
+                    produits:
+                        products
+                });
+            }
+        );
+    }
+);
 
 /* ==========================================================
    LISTE DES PROFESSEURS

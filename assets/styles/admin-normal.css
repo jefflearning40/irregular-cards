@@ -757,3 +757,120 @@
     margin-top: 16px;
     font-size: 14px;
 }
+/* ==========================================================
+   GESTION DES LICENCES — FORMULAIRE
+========================================================== */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-license-create-form
+{
+    width: min(600px, 100%);
+}
+
+/* CHAMPS */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-license-field
+{
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+/* LIBELLÉS */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-license-field label,
+
+#admin-screen[data-admin-mode="normal"]
+.admin-license-filters label
+{
+    color: var(--admin-normal-text);
+
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+/* INPUTS ET SELECTS */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-license-field input,
+
+#admin-screen[data-admin-mode="normal"]
+.admin-license-field select,
+
+#admin-screen[data-admin-mode="normal"]
+.admin-license-filters select
+{
+    width: 100%;
+    min-height: 42px;
+
+    padding: 10px 12px;
+
+    border: 1px solid var(--admin-normal-border);
+    border-radius: 8px;
+
+    background: var(--admin-normal-surface);
+    color: var(--admin-normal-text);
+
+    font-family: inherit;
+    font-size: 14px;
+
+    box-sizing: border-box;
+}
+
+/* FOCUS */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-license-field input:focus,
+
+#admin-screen[data-admin-mode="normal"]
+.admin-license-field select:focus,
+
+#admin-screen[data-admin-mode="normal"]
+.admin-license-filters select:focus
+{
+    border-color: var(--admin-normal-primary);
+
+    outline: 2px solid var(--admin-normal-nav-active);
+}
+
+/* BOUTON DE GÉNÉRATION */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-license-create-button
+{
+    margin-top: 12px;
+}
+
+/* MESSAGE */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-license-create-message
+{
+    font-size: 14px;
+}
+
+/* ESPACEMENT DES BLOCS */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-licenses-view .admin-dashboard-block
+{
+    margin-bottom: 24px;
+}
+
+/* FILTRE DES LICENCES */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-license-filters
+{
+    display: flex;
+    flex-direction: column;
+
+    gap: 8px;
+
+    width: min(300px, 100%);
+}

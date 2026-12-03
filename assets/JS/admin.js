@@ -4407,8 +4407,12 @@ adminMenuButtons.forEach(
             "click",
             () =>
             {
-                const target =
-                    button.dataset.adminView;
+                const target = button.dataset.adminView;
+
+                if (target === "licences")
+                {
+                    loadAdminLicenseForm();
+                }       
 
 
                 /* ==========================================
@@ -5179,4 +5183,76 @@ adminAccountPasswordButton.addEventListener(
         }
     }
 );
+/* ==========================================================
+   CHARGEMENT DU FORMULAIRE DE GÉNÉRATION DES LICENCES
+========================================================== */
 
+async function loadAdminLicenseForm()
+{
+    const productSelect =
+        document.getElementById("admin-license-product");
+
+    const teacherSelect =
+        document.getElementById("admin-license-teacher");
+
+    const message =
+        document.getElementById("admin-license-create-message");
+
+
+    productSelect.innerHTML =
+        '<option value="">Sélectionner un produit</option>';
+
+    teacherSelect.innerHTML =
+        '<option value="">Sélectionner un professeur</option>';
+
+
+    try
+    {
+        const productsData =
+            await getAdminProducts();
+
+        const teachersData =
+            await getAdminTeachers();
+
+
+        for (const product of productsData.produits)
+        {
+            const option =
+                document.createElement("option");
+
+            option.value =
+                product.id;
+
+            option.textContent =
+                product.nom;
+
+            productSelect.appendChild(option);
+        }
+
+
+        for (const teacher of teachersData.professeurs)
+        {
+            const option =
+                document.createElement("option");
+
+            option.value =
+                teacher.id;
+
+            option.textContent =
+                `${teacher.prenom} ${teacher.nom}`;
+
+            teacherSelect.appendChild(option);
+        }
+
+
+        message.textContent =
+            "";
+    }
+    catch (error)
+    {
+        console.error(error);
+
+        message.textContent =
+            "Impossible de charger les produits et les professeurs.";
+    }
+}

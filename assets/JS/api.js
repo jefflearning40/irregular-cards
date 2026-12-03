@@ -1027,6 +1027,80 @@ async function createAdminTeacher(
     return data;
 }
 
+/* ==========================================================
+   RÉCUPÉRATION DES PRODUITS PAR L'ADMINISTRATEUR
+========================================================== */
+
+async function getAdminProducts()
+{
+    if (
+        !apiToken ||
+        currentRole !== "administrateur"
+    )
+    {
+        throw new Error(
+            "Accès réservé aux administrateurs."
+        );
+    }
+
+
+    let response;
+
+
+    try
+    {
+        response =
+            await fetch(
+                `${API_URL}/administrateur/produits`,
+                {
+                    method:
+                        "GET",
+
+                    headers: {
+                        "Authorization":
+                            `Bearer ${apiToken}`
+                    }
+                }
+            );
+    }
+    catch (error)
+    {
+        throw new Error(
+            "SERVER_UNAVAILABLE"
+        );
+    }
+
+
+    if (
+        response.status === 401
+    )
+    {
+        throw new Error(
+            "UNAUTHORIZED"
+        );
+    }
+
+
+    if (
+        response.status === 403
+    )
+    {
+        throw new Error(
+            "FORBIDDEN"
+        );
+    }
+
+
+    if (!response.ok)
+    {
+        throw new Error(
+            "Impossible de récupérer les produits."
+        );
+    }
+
+
+    return await response.json();
+}
 
 /* ==========================================================
    RÉCUPÉRATION DES PROFESSEURS PAR L'ADMINISTRATEUR
