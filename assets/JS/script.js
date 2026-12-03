@@ -25,14 +25,32 @@ const statisticsBackButton =
 
 
 /* ==========================================================
-   ÉVÉNEMENTS
+   ACCÈS À LA SALLE DE CLASSE
 ========================================================== */
 
 learningButton.addEventListener(
     "click",
-    showClassroom
+    () =>
+    {
+        if (
+            currentRole === "eleve" &&
+            currentStudent &&
+            apiToken
+        )
+        {
+            showClassroom();
+
+            return;
+        }
+
+        openDemoVideoModal("classroom");
+    }
 );
 
+
+/* ==========================================================
+   ÉVÉNEMENTS
+========================================================== */
 
 classroomBackButton.addEventListener(
     "click",
@@ -80,7 +98,6 @@ statisticsBackButton.addEventListener(
 
             return;
         }
-
 
         showDeparture();
     }

@@ -1,0 +1,416 @@
+/* ==========================================================
+   MODALE ACTIVATION DE LA LICENCE
+========================================================== */
+
+.license-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 20px;
+
+    background: var(--collection-overlay);
+}
+
+.license-modal[hidden] {
+    display: none;
+}
+
+
+/* ==========================================================
+   CONTENU DE LA MODALE
+========================================================== */
+
+.license-modal__content {
+    position: relative;
+
+    box-sizing: border-box;
+
+    display: grid;
+
+    grid-template-columns: 43% 57%;
+
+    width: 100%;
+    max-width: 1000px;
+    max-height: 90vh;
+
+    padding: 0;
+
+    overflow: auto;
+
+    color: var(--postcard-blue);
+
+    background:
+        linear-gradient(
+            135deg,
+            var(--postcard-paper-light),
+            var(--postcard-paper-mid),
+            var(--postcard-paper-dark)
+        );
+
+    border: 3px solid var(--postcard-brown);
+
+    border-radius: 12px;
+
+    box-shadow:
+        0 15px 40px var(--collection-shadow),
+        inset 0 0 20px var(--shadow-brown);
+}
+
+
+/* ==========================================================
+   IMAGE DU COFFRE-FORT
+========================================================== */
+
+.license-modal__content::before {
+    content: "";
+
+    grid-column: 1;
+    grid-row: 1 / 5;
+
+    background-image:
+        url("../images/decor/cadenas-license.png");
+
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: cover;
+
+    border-radius: 8px 0 0 8px;
+
+    border-right: 3px solid var(--postcard-brown);
+
+    pointer-events: none;
+}
+
+
+/* ==========================================================
+   POSITIONNEMENT DU CONTENU SUR LE PARCHEMIN
+========================================================== */
+
+.license-modal__content > h2,
+.license-modal__content > p,
+.license-modal__content > form {
+    grid-column: 2;
+
+    box-sizing: border-box;
+
+    width: calc(100% - 80px);
+    min-width: 0;
+
+    justify-self: center;
+}
+
+
+/* ==========================================================
+   BOUTON DE FERMETURE
+========================================================== */
+
+.license-modal__close {
+    position: absolute;
+
+    top: 12px;
+    right: 12px;
+
+    width: 38px;
+    height: 38px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 0;
+
+    font-size: 28px;
+    font-weight: bold;
+
+    color: var(--color-white);
+
+    background:
+        linear-gradient(
+            var(--postcard-blue-light),
+            var(--postcard-blue-dark)
+        );
+
+    border: 2px solid var(--postcard-brown);
+
+    border-radius: 50%;
+
+    box-shadow: 0 3px 6px var(--shadow-medium);
+
+    cursor: pointer;
+}
+
+.license-modal__close:hover {
+    background: var(--postcard-blue-light);
+}
+
+
+/* ==========================================================
+   TITRE
+========================================================== */
+
+.license-modal__content h2 {
+    grid-row: 1;
+
+    margin: 40px 0 25px;
+
+    padding-bottom: 15px;
+
+    font-family: Georgia, serif;
+    font-size: clamp(24px, 2.8vw, 36px);
+    font-weight: bold;
+    font-style: italic;
+
+    text-align: center;
+
+    color: var(--postcard-blue);
+
+    border-bottom: 2px solid var(--postcard-red);
+}
+
+
+/* ==========================================================
+   DESCRIPTION
+========================================================== */
+
+#license-modal-description {
+    grid-row: 2;
+
+    margin: 0 0 25px;
+
+    font-size: 16px;
+    line-height: 1.5;
+
+    text-align: center;
+
+    color: var(--postcard-blue);
+}
+
+
+/* ==========================================================
+   FORMULAIRE
+========================================================== */
+
+#license-form {
+    grid-row: 3;
+
+    display: flex;
+    flex-direction: column;
+
+    gap: 15px;
+}
+
+.license-field {
+    display: flex;
+    flex-direction: column;
+
+    gap: 10px;
+}
+
+.license-field label {
+    font-size: 16px;
+    font-weight: bold;
+
+    color: var(--postcard-blue);
+}
+
+
+/* ==========================================================
+   CHAMP DE SAISIE DE LA CLÉ
+========================================================== */
+
+.license-field input {
+    box-sizing: border-box;
+
+    width: 100%;
+    height: 50px;
+
+    padding: 10px;
+
+    font-family: monospace;
+    font-size: clamp(14px, 1.6vw, 20px);
+    font-weight: bold;
+
+    letter-spacing: 1px;
+
+    text-align: center;
+    text-transform: uppercase;
+
+    color: var(--postcard-blue);
+
+    background:
+        linear-gradient(
+            var(--postcard-paper-light),
+            var(--postcard-paper)
+        );
+
+    border: 1px solid var(--postcard-inner-border);
+
+    border-radius: 4px;
+
+    box-shadow:
+        inset 0 2px 6px var(--shadow-brown-input);
+}
+
+.license-field input::placeholder {
+    color: var(--postcard-brown);
+
+    opacity: 0.65;
+}
+
+.license-field input:focus {
+    outline: 2px solid var(--postcard-blue-light);
+
+    box-shadow:
+        0 0 0 4px var(--focus-blue);
+}
+
+
+/* ==========================================================
+   MESSAGE DE VALIDATION
+========================================================== */
+
+.license-message {
+    min-height: 20px;
+
+    margin: 0;
+
+    font-size: 14px;
+    font-weight: bold;
+
+    text-align: center;
+
+    color: var(--postcard-blue);
+}
+
+.license-message--error {
+    color: var(--postcard-red);
+}
+
+.license-message--success {
+    color: var(--collection-status);
+}
+
+
+/* ==========================================================
+   BOUTON ACTIVER MA LICENCE
+========================================================== */
+
+.license-button {
+    align-self: center;
+
+    width: 100%;
+    max-width: 350px;
+
+    min-height: 58px;
+
+    padding: 12px 20px;
+
+    font-family: Georgia, serif;
+    font-size: 20px;
+    font-weight: bold;
+    font-style: italic;
+
+    color: var(--color-white);
+
+    background:
+        linear-gradient(
+            var(--postcard-blue-light),
+            var(--postcard-blue-mid),
+            var(--postcard-blue-dark)
+        );
+
+    border: 3px solid var(--postcard-brown);
+
+    border-radius: 30px;
+
+    box-shadow:
+        0 4px 8px var(--shadow-medium),
+        inset 0 1px 3px var(--highlight-white);
+
+    cursor: pointer;
+
+    transition:
+        transform 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.license-button:hover:not(:disabled) {
+    transform: translateY(-2px);
+
+    box-shadow:
+        0 6px 12px var(--shadow-medium);
+}
+
+.license-button:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.license-button:disabled {
+    opacity: 0.55;
+
+    cursor: not-allowed;
+}
+
+
+/* ==========================================================
+   BOUTON ACTIVER PLUS TARD
+========================================================== */
+
+.license-later-button {
+    align-self: center;
+
+    padding: 5px;
+
+    font-size: 15px;
+    font-weight: bold;
+
+    text-decoration: underline;
+
+    color: var(--postcard-blue);
+
+    background: none;
+    border: none;
+
+    cursor: pointer;
+}
+
+.license-later-button:hover {
+    color: var(--postcard-blue-light);
+}
+
+
+/* ==========================================================
+   INFORMATION
+========================================================== */
+
+.license-information {
+    grid-row: 4;
+
+    margin: 20px 0 30px;
+
+    padding-top: 15px;
+
+    font-size: 13px;
+    line-height: 1.4;
+
+    text-align: center;
+
+    color: var(--postcard-brown-dark);
+
+    border-top: 1px solid var(--postcard-inner-border);
+}
+
+
+/* ==========================================================
+   ACCESSIBILITÉ CLAVIER
+========================================================== */
+
+.license-modal button:focus-visible {
+    outline: 3px solid var(--postcard-blue-light);
+    outline-offset: 4px;
+}

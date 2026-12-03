@@ -33,6 +33,7 @@
 <link rel="stylesheet" href="assets/styles/quiz.css">
 <link rel="stylesheet" href="assets/styles/demo-video.css">
 <link rel="stylesheet" href="assets/styles/login.css">
+<link rel="stylesheet" href="assets/styles/license.css">
 <link rel="stylesheet" href="assets/styles/statistics.css">
 <link rel="stylesheet" href="assets/styles/messages.css">
 <link rel="stylesheet" href="assets/styles/teacher.css">
@@ -46,6 +47,7 @@
 <link rel="stylesheet" href="assets/styles/responsive-admin.css">
 <link rel="stylesheet" href="assets/styles/admin-normal.css">
 <link rel="stylesheet" href="assets/styles/responsive-messagerie.css">
+<link rel="stylesheet" href="assets/styles/responsive-license.css">
 <link rel="stylesheet" href="assets/styles/audio-settings.css">
 
 
@@ -197,6 +199,99 @@
 </div>
 
 
+<!-- =====================================================
+     MODALE ACTIVATION DE LA LICENCE
+====================================================== -->
+
+<div
+    class="license-modal"
+    id="license-modal"
+    aria-hidden="true"
+    hidden
+>
+
+    <div
+        class="license-modal__content"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="license-modal-title"
+        aria-describedby="license-modal-description"
+    >
+
+        <button
+            type="button"
+            id="license-modal-close"
+            class="license-modal__close"
+            aria-label="Fermer la fenêtre d'activation"
+            title="Fermer"
+        >
+            &times;
+        </button>
+
+        <h2 id="license-modal-title">
+            Activation de la licence
+        </h2>
+
+        <p id="license-modal-description">
+            Saisissez la clé de licence transmise
+            par votre professeur pour débloquer
+            votre espace d'apprentissage.
+        </p>
+
+        <form id="license-form">
+
+            <div class="license-field">
+
+                <label for="license-key">
+                    Clé de licence
+                </label>
+
+                <input
+                    type="text"
+                    id="license-key"
+                    name="license-key"
+                    placeholder="XXXX-XXXX-XXXX-XXXX"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    spellcheck="false"
+                    required
+                >
+
+            </div>
+
+            <p
+                class="license-message"
+                id="license-message"
+                aria-live="polite"
+            ></p>
+
+            <button
+                class="license-button"
+                id="license-activate-button"
+                type="submit"
+                disabled
+            >
+                Activer ma licence
+            </button>
+
+            <button
+                class="license-later-button"
+                id="license-later-button"
+                type="button"
+            >
+                Activer plus tard
+            </button>
+
+        </form>
+
+        <p class="license-information">
+            Cette opération n'est nécessaire
+            qu'une seule fois par licence.
+        </p>
+
+    </div>
+
+</div>
 <!-- =====================================================
      DOUBLE AUTHENTIFICATION 2FA
 ====================================================== -->
@@ -2284,6 +2379,19 @@
 </button>
 
 <!-- =====================================
+     GESTION DES LICENCES
+====================================== -->
+
+<button
+    class="admin-menu__button"
+    id="admin-licenses-button"
+    type="button"
+    data-admin-view="licences"
+>
+    LICENCES
+</button>
+
+<!-- =====================================
      COMPTE ADMINISTRATEUR
 ====================================== -->
 
@@ -2304,7 +2412,176 @@
 
             <main class="admin-content">
 
-                <!-- =====================================
+                <!-- =====================================================
+     GESTION DES LICENCES
+====================================================== -->
+
+<section
+    id="admin-licenses-view"
+    class="admin-view"
+    data-admin-section="licences"
+    hidden
+>
+
+    <h2 class="admin-view__title">
+        &gt; GESTION DES LICENCES
+    </h2>
+
+    <div class="admin-dashboard-block">
+
+        <div class="admin-block-header">
+
+            <h3>GÉNÉRATION DE LICENCES</h3>
+
+        </div>
+
+        <form id="admin-license-create-form">
+
+            <div class="admin-license-field">
+
+                <label for="admin-license-product">
+                    Produit
+                </label>
+
+                <select
+                    id="admin-license-product"
+                    required
+                >
+                    <option value="">
+                        Sélectionner un produit
+                    </option>
+                </select>
+
+            </div>
+
+            <div class="admin-license-field">
+
+                <label for="admin-license-teacher">
+                    Professeur
+                </label>
+
+                <select
+                    id="admin-license-teacher"
+                    required
+                >
+                    <option value="">
+                        Sélectionner un professeur
+                    </option>
+                </select>
+
+            </div>
+
+            <div class="admin-license-field">
+
+                <label for="admin-license-quantity">
+                    Nombre de licences
+                </label>
+
+                <input
+                    id="admin-license-quantity"
+                    type="number"
+                    min="1"
+                    max="100"
+                    value="1"
+                    required
+                >
+
+            </div>
+
+            <div class="admin-license-field">
+
+                <label for="admin-license-duration">
+                    Durée de validité (en jours)
+                </label>
+
+                <input
+                    id="admin-license-duration"
+                    type="number"
+                    min="1"
+                    value="365"
+                    required
+                >
+
+            </div>
+
+            <p
+                id="admin-license-create-message"
+                aria-live="polite"
+            ></p>
+
+            <button
+                id="admin-license-create-button"
+                class="admin-button"
+                type="submit"
+                disabled
+            >
+                Générer les licences
+            </button>
+
+        </form>
+
+    </div>
+
+
+    <!-- =================================================
+         LISTE DES LICENCES
+    ================================================== -->
+
+    <div class="admin-dashboard-block">
+
+        <div class="admin-block-header">
+
+            <h3>LISTE DES LICENCES</h3>
+
+        </div>
+
+        <div class="admin-license-filters">
+
+            <label for="admin-license-status-filter">
+                Statut
+            </label>
+
+            <select id="admin-license-status-filter">
+
+                <option value="all">
+                    Toutes les licences
+                </option>
+
+                <option value="disponible">
+                    Disponibles
+                </option>
+
+                <option value="attribuee">
+                    Attribuées
+                </option>
+
+                <option value="active">
+                    Actives
+                </option>
+
+                <option value="expiree">
+                    Expirées
+                </option>
+
+                <option value="suspendue">
+                    Suspendues
+                </option>
+
+                <option value="revoquee">
+                    Révoquées
+                </option>
+
+            </select>
+
+        </div>
+
+        <div id="admin-licenses-list"></div>
+
+    </div>
+
+</section>
+
+ <!-- =====================================
      MON COMPTE ADMINISTRATEUR
 ====================================== -->
 
@@ -4719,6 +4996,7 @@
 <script src="assets/JS/teacher.js"></script>
 <script src="assets/JS/admin.js"></script>
 <script src="assets/JS/admin-boot.js"></script>
+<script src="assets/JS/license.js"></script>
 <script src="assets/JS/login.js"></script>
 <script src="assets/JS/admin-fun-switch.js"></script>
 <script src="assets/JS/quiz-game.js"></script>

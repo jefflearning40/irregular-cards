@@ -1150,20 +1150,22 @@ function chooseAdminMode()
 
 async function completeLogin(loginData)
 {
-    /* ======================================================
-       CONNEXION ÉLÈVE
-    ====================================================== */
+   /* ======================================================
+   CONNEXION ÉLÈVE
+====================================================== */
 
-    if (loginData.role === "eleve")
-    {
-        hideAdmin();
+if (loginData.role === "eleve")
+{
+    hideAdmin();
 
-        updateWelcomeButtons(true);
+    updateWelcomeButtons(true);
 
-        showDeparture();
+    showDeparture();
 
-        return;
-    }
+    openLicenseModal();
+
+    return;
+}
 
     /* ======================================================
        CONNEXION PROFESSEUR

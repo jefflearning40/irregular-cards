@@ -1,0 +1,134 @@
+/* ==========================================================
+   RESPONSIVE — MODALE LICENCE
+========================================================== */
+
+@media (max-width: 1100px) {
+
+    .license-modal__content {
+        grid-template-columns: 40% 60%;
+    }
+
+    .license-modal__content > h2,
+    .license-modal__content > p,
+    .license-modal__content > form {
+        width: calc(100% - 60px);
+    }
+
+}
+
+
+/* ==========================================================
+   ÉCRANS INFÉRIEURS À 800 PX
+========================================================== */
+
+@media (max-width: 800px) {
+
+    .license-modal__content {
+        grid-template-columns: 35% 65%;
+    }
+
+    .license-modal__content > h2,
+    .license-modal__content > p,
+    .license-modal__content > form {
+        width: calc(100% - 40px);
+    }
+
+    .license-modal__content h2 {
+        font-size: 24px;
+
+        margin-top: 45px;
+        margin-bottom: 15px;
+    }
+
+    #license-modal-description {
+        font-size: 14px;
+
+        margin-bottom: 15px;
+    }
+
+    .license-button {
+        font-size: 17px;
+
+        min-height: 45px;
+    }
+
+    .license-information {
+        margin-top: 12px;
+        margin-bottom: 20px;
+    }
+
+}
+
+
+/* ==========================================================
+   ÉCRANS INFÉRIEURS À 600 PX
+========================================================== */
+
+@media (max-width: 600px) {
+
+    .license-modal {
+        padding: 10px;
+    }
+
+    .license-modal__content {
+        grid-template-columns: 100%;
+    }
+
+    .license-modal__content::before {
+        grid-column: 1;
+        grid-row: 1;
+
+        height: 180px;
+
+        background-position: center;
+
+        border-right: none;
+        border-bottom: 3px solid var(--postcard-brown);
+
+        border-radius: 8px 8px 0 0;
+    }
+
+    .license-modal__content > h2,
+    .license-modal__content > p,
+    .license-modal__content > form {
+        grid-column: 1;
+
+        width: calc(100% - 40px);
+    }
+
+    .license-modal__content h2 {
+        grid-row: 2;
+
+        margin-top: 20px;
+    }
+
+    #license-modal-description {
+        grid-row: 3;
+    }
+
+    #license-form {
+        grid-row: 4;
+    }
+
+    .license-information {
+        grid-row: 5;
+    }
+
+    .license-field input {
+        font-size: 14px;
+    }
+
+}
+
+
+/* ==========================================================
+   ACCESSIBILITÉ — RÉDUCTION DES ANIMATIONS
+========================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .license-button {
+        transition: none;
+    }
+
+}
