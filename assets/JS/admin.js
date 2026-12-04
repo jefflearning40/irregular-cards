@@ -5226,6 +5226,9 @@ async function loadAdminLicenseForm()
             option.textContent =
                 product.nom;
 
+            option.disabled =
+                Number(product.generation_autorisee) !== 1;
+
             productSelect.appendChild(option);
         }
 

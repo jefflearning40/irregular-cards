@@ -14,10 +14,8 @@ const bcrypt =
 const PDFDocument =
     require("pdfkit");
 
-
 const fs =
     require("fs");
-
 
 const path =
     require("path");
@@ -73,6 +71,8 @@ router.get(
         });
     }
 );
+
+
 /* ==========================================================
    LISTE DES PRODUITS
 ========================================================== */
@@ -86,23 +86,46 @@ router.get(
         database.query(
             `
                 SELECT
-                    id,
-                    reference,
-                    nom,
-                    description,
-                    est_disponible
+                    p.id,
+                    p.reference,
+                    p.nom,
+                    p.description,
+                    p.est_disponible,
 
-                FROM produit
+                    CASE
+                        WHEN p.reference = 'TOME-01'
+                            THEN 1
 
-                ORDER BY nom ASC
+                        WHEN COUNT(t.id) > 0
+                            AND MIN(t.est_termine) = 1
+                            THEN 1
+
+                        ELSE 0
+                    END AS generation_autorisee
+
+                FROM produit AS p
+
+                LEFT JOIN produit_tome AS pt
+                    ON pt.produit_id = p.id
+
+                LEFT JOIN tome AS t
+                    ON t.id = pt.tome_id
+
+                GROUP BY
+                    p.id,
+                    p.reference,
+                    p.nom,
+                    p.description,
+                    p.est_disponible
+
+                ORDER BY
+                    p.id ASC
             `,
             (error, products) =>
             {
                 if (error)
                 {
-                    console.error(
-                        error
-                    );
+                    console.error(error);
 
                     response.status(500).json({
                         error:
@@ -120,6 +143,490 @@ router.get(
         );
     }
 );
+
+
+/* ==========================================================
+   GÉNÉRATION ADMINISTRATIVE DES LICENCES
+========================================================== */
+
+router.post(
+    "/licences",
+    verifyToken,
+    requireAdmin,
+    async (request, response) =>
+    {
+        const {
+            produit_id,
+            professeur_id,
+            quantite,
+            periodicite
+        } = request.body || {};
+
+
+        const administrateurId =
+            request.user.id;
+
+
+        /* ==================================================
+           VALIDATION DES DONNÉES
+        ================================================== */
+
+        if (
+            !Number.isInteger(produit_id) ||
+            produit_id <= 0 ||
+            !Number.isInteger(professeur_id) ||
+            professeur_id <= 0
+        )
+        {
+            return response.status(400).json({
+                error:
+                    "Produit ou professeur invalide"
+            });
+        }
+
+
+        if (
+            !Number.isInteger(quantite) ||
+            quantite < 1 ||
+            quantite > 100
+        )
+        {
+            return response.status(400).json({
+                error:
+                    "Le nombre de licences doit être compris entre 1 et 100"
+            });
+        }
+
+
+        if (
+            ![
+                "mensuelle",
+                "annuelle"
+            ].includes(periodicite)
+        )
+        {
+            return response.status(400).json({
+                error:
+                    "La périodicité doit être mensuelle ou annuelle"
+            });
+        }
+
+
+        let connection;
+
+        let transactionStarted =
+            false;
+
+
+        try
+        {
+            /* ==============================================
+               CONNEXION DÉDIÉE
+            ============================================== */
+
+            connection =
+                await database.promise().getConnection();
+
+
+            await connection.beginTransaction();
+
+
+            transactionStarted =
+                true;
+
+
+            /* ==============================================
+               VÉRIFICATION DE L'ADMINISTRATEUR
+            ============================================== */
+
+            const [administrateurs] =
+                await connection.query(
+                    `
+                        SELECT id
+
+                        FROM administrateur
+
+                        WHERE id = ?
+
+                        FOR SHARE
+                    `,
+                    [
+                        administrateurId
+                    ]
+                );
+
+
+            if (administrateurs.length === 0)
+            {
+                await connection.rollback();
+
+                transactionStarted =
+                    false;
+
+                return response.status(403).json({
+                    error:
+                        "Administrateur introuvable"
+                });
+            }
+
+
+            /* ==============================================
+               VÉRIFICATION DU PRODUIT
+            ============================================== */
+
+            const [produits] =
+                await connection.query(
+                    `
+                        SELECT
+                            id,
+                            reference,
+                            nom
+
+                        FROM produit
+
+                        WHERE id = ?
+
+                        FOR SHARE
+                    `,
+                    [
+                        produit_id
+                    ]
+                );
+
+
+            if (produits.length === 0)
+            {
+                await connection.rollback();
+
+                transactionStarted =
+                    false;
+
+                return response.status(404).json({
+                    error:
+                        "Produit introuvable"
+                });
+            }
+
+
+            const produit =
+                produits[0];
+
+
+            /* ==============================================
+               VÉRIFICATION DES TOMES ASSOCIÉS
+            ============================================== */
+
+            const [tomes] =
+                await connection.query(
+                    `
+                        SELECT
+                            t.id,
+                            t.est_termine
+
+                        FROM produit_tome AS pt
+
+                        INNER JOIN tome AS t
+                            ON t.id = pt.tome_id
+
+                        WHERE pt.produit_id = ?
+
+                        FOR SHARE
+                    `,
+                    [
+                        produit_id
+                    ]
+                );
+
+
+            const generationAutorisee =
+                produit.reference === "TOME-01" ||
+                (
+                    tomes.length > 0 &&
+                    tomes.every(
+                        (tome) =>
+                            Number(tome.est_termine) === 1
+                    )
+                );
+
+
+            if (!generationAutorisee)
+            {
+                await connection.rollback();
+
+                transactionStarted =
+                    false;
+
+                return response.status(409).json({
+                    error:
+                        "La génération de licences pour ce produit n'est pas encore autorisée"
+                });
+            }
+
+
+            /* ==============================================
+               VÉRIFICATION DU PROFESSEUR
+            ============================================== */
+
+            const [professeurs] =
+                await connection.query(
+                    `
+                        SELECT
+                            id,
+                            nom,
+                            prenom
+
+                        FROM professeur
+
+                        WHERE id = ?
+
+                        FOR SHARE
+                    `,
+                    [
+                        professeur_id
+                    ]
+                );
+
+
+            if (professeurs.length === 0)
+            {
+                await connection.rollback();
+
+                transactionStarted =
+                    false;
+
+                return response.status(404).json({
+                    error:
+                        "Professeur introuvable"
+                });
+            }
+
+
+            const professeur =
+                professeurs[0];
+
+
+            /* ==============================================
+               GÉNÉRATION DES LICENCES
+            ============================================== */
+
+            const licencesCreees =
+                [];
+
+
+            for (
+                let index = 0;
+                index < quantite;
+                index++
+            )
+            {
+                const [resultat] =
+                    await connection.query(
+                        `
+                            INSERT INTO licence
+                            (
+                                produit_id,
+                                administrateur_id,
+                                professeur_id,
+                                eleve_id,
+                                cle_hash,
+                                origine,
+                                periodicite,
+                                statut
+                            )
+
+                            VALUES
+                            (
+                                ?,
+                                ?,
+                                ?,
+                                NULL,
+                                NULL,
+                                'administrative',
+                                ?,
+                                'disponible'
+                            )
+                        `,
+                        [
+                            produit_id,
+                            administrateurId,
+                            professeur_id,
+                            periodicite
+                        ]
+                    );
+
+
+                const licenceId =
+                    resultat.insertId;
+
+
+                licencesCreees.push(
+                    licenceId
+                );
+
+
+                /* ==========================================
+                   HISTORIQUE DE CRÉATION
+                ========================================== */
+
+                await connection.query(
+                    `
+                        INSERT INTO historique_licence
+                        (
+                            licence_id,
+                            action,
+                            utilisateur_type,
+                            utilisateur_id,
+                            ancien_statut,
+                            nouveau_statut,
+                            commentaire
+                        )
+
+                        VALUES
+                        (
+                            ?,
+                            'creation',
+                            'administrateur',
+                            ?,
+                            NULL,
+                            'disponible',
+                            ?
+                        )
+                    `,
+                    [
+                        licenceId,
+                        administrateurId,
+                        `Création administrative : ${produit.nom} - Licence ${periodicite}`
+                    ]
+                );
+
+
+                /* ==========================================
+                   HISTORIQUE D'ATTRIBUTION AU PROFESSEUR
+                ========================================== */
+
+                await connection.query(
+                    `
+                        INSERT INTO historique_licence
+                        (
+                            licence_id,
+                            action,
+                            utilisateur_type,
+                            utilisateur_id,
+                            ancien_statut,
+                            nouveau_statut,
+                            commentaire
+                        )
+
+                        VALUES
+                        (
+                            ?,
+                            'attribution_professeur',
+                            'administrateur',
+                            ?,
+                            'disponible',
+                            'disponible',
+                            ?
+                        )
+                    `,
+                    [
+                        licenceId,
+                        administrateurId,
+                        `Licence attribuée au professeur ${professeur.prenom} ${professeur.nom} (ID : ${professeur.id})`
+                    ]
+                );
+            }
+
+
+            /* ==============================================
+               VALIDATION DE LA TRANSACTION
+            ============================================== */
+
+            await connection.commit();
+
+
+            transactionStarted =
+                false;
+
+
+            /* ==============================================
+               RÉPONSE AU CLIENT
+            ============================================== */
+
+            return response.status(201).json({
+                message:
+                    `${quantite} licence(s) générée(s) avec succès`,
+
+                nombre_licences:
+                    licencesCreees.length,
+
+                produit:
+                    produit,
+
+                professeur:
+                    professeur,
+
+                periodicite:
+                    periodicite,
+
+                licences:
+                    licencesCreees
+            });
+        }
+        catch (error)
+        {
+            /* ==============================================
+               ANNULATION DE LA TRANSACTION
+            ============================================== */
+
+            if (
+                connection &&
+                transactionStarted
+            )
+            {
+                try
+                {
+                    await connection.rollback();
+                }
+                catch (rollbackError)
+                {
+                    console.error(
+                        "Erreur lors de l'annulation :",
+                        rollbackError
+                    );
+
+                    connection.destroy();
+
+                    connection =
+                        null;
+                }
+            }
+
+
+            console.error(
+                "Erreur de génération des licences :",
+                error
+            );
+
+
+            return response.status(500).json({
+                error:
+                    "Impossible de générer les licences"
+            });
+        }
+        finally
+        {
+            /* ==============================================
+               LIBÉRATION DE LA CONNEXION
+            ============================================== */
+
+            if (connection)
+            {
+                connection.release();
+            }
+        }
+    }
+);
+
 
 /* ==========================================================
    LISTE DES PROFESSEURS
@@ -900,6 +1407,8 @@ router.put(
         );
     }
 );
+
+
 /* ==========================================================
    LISTE GLOBALE DES ÉLÈVES
 ========================================================== */
@@ -958,7 +1467,6 @@ router.get(
         );
     }
 );
-
 
 /* ==========================================================
    MODIFICATION D'UN ÉLÈVE
@@ -1483,6 +1991,8 @@ router.get(
         );
     }
 );
+
+
 /* ==========================================================
    ARCHIVE COMPLÈTE D'UN ÉLÈVE
 ========================================================== */
@@ -2015,14 +2525,14 @@ router.delete(
                                                 ================================== */
 
                                                 const archiveDirectory =
-                                                        path.join(
-                                                            __dirname,
-                                                            "..",
-                                                            "..",
-                                                            "..",
-                                                            "irregular-cards-archives",
-                                                            "eleves"
-                                                        );
+                                                    path.join(
+                                                        __dirname,
+                                                        "..",
+                                                        "..",
+                                                        "..",
+                                                        "irregular-cards-archives",
+                                                        "eleves"
+                                                    );
 
 
                                                 try
@@ -2134,7 +2644,9 @@ router.delete(
                                                         }
                                                     }
                                                 );
-                                                                                                document.on(
+
+
+                                                document.on(
                                                     "error",
                                                     (pdfError) =>
                                                     {
@@ -2474,7 +2986,6 @@ router.delete(
         );
     }
 );
-
 
 /* ==========================================================
    TRANSFERT D'UN ÉLÈVE VERS UN AUTRE PROFESSEUR

@@ -3,16 +3,20 @@
 const mysql = require("mysql2");
 
 
-const database = mysql.createConnection({
+const database = mysql.createPool({
     host: "localhost",
     user: "root",
     password: "",
-    database: "irregular_cards"
+    database: "irregular_cards",
+
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0
 });
 
 
-database.connect(
-    (error) =>
+database.getConnection(
+    (error, connection) =>
     {
         if (error)
         {
@@ -28,6 +32,9 @@ database.connect(
         console.log(
             "Connexion MySQL réussie"
         );
+
+
+        connection.release();
     }
 );
 
