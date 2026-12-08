@@ -224,13 +224,13 @@ function calculateTotp(secret, counter)
    VÉRIFICATION DU CODE AUTHENTICATOR
 ========================================================== */
 
-function verifyTotp(secret, code)
+function verifyTotpCounter(secret, code)
 {
     const normalizedCode = String(code);
 
     if (!/^\d{6}$/.test(normalizedCode))
     {
-        return false;
+        return null;
     }
 
     const counter = Math.floor(
@@ -239,11 +239,14 @@ function verifyTotp(secret, code)
 
     // Tolérance de 30 secondes dans chaque sens.
 
-    for (let offset = -1; offset <= 1; offset++)
+    for (const offset of [1, 0, -1])
     {
+        const testedCounter =
+            counter + offset;
+
         const expected = calculateTotp(
             secret,
-            counter + offset
+            testedCounter
         );
 
         if (
@@ -253,11 +256,19 @@ function verifyTotp(secret, code)
             )
         )
         {
-            return true;
+            return testedCounter;
         }
     }
 
-    return false;
+    return null;
+}
+
+function verifyTotp(secret, code)
+{
+    return verifyTotpCounter(
+        secret,
+        code
+    ) !== null;
 }
 
 /* ==========================================================
@@ -292,6 +303,7 @@ module.exports = {
     decryptSecret,
     generateTotpSecret,
     verifyTotp,
+    verifyTotpCounter,
     generateEmailCode,
     hashCode
 };
