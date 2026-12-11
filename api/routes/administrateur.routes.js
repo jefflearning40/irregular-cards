@@ -29,6 +29,18 @@ const {
 } =
     require("../middleware/auth.middleware");
 
+const {
+    beginLicenseSecurityConfiguration,
+    verifyLicenseConfigurationEmail,
+    activateLicenseSecurity,
+    getLicenseSecurityStatus,
+    authorizeLicenseGeneration,
+    consumeLicenseGenerationAuthorization,
+    sendLicenseGenerationNotification
+} =
+    require("../services/license-security");
+
+    
 
 /* ==========================================================
    ROUTER
@@ -144,6 +156,115 @@ router.get(
     }
 );
 
+/* ==========================================================
+   GESTION DES RÉPONSES DE SÉCURITÉ DES LICENCES
+========================================================== */
+
+function licenseSecurityHandler(handler)
+{
+    return async (request, response) =>
+    {
+        response.set("Cache-Control", "no-store");
+
+        try
+        {
+            const result = await handler(request);
+
+            return response.status(200).json(result);
+        }
+        catch (error)
+        {
+            if (
+                Number.isInteger(error.status) &&
+                error.status >= 400 &&
+                error.status < 600
+            )
+            {
+                return response.status(error.status).json({
+                    error: error.message
+                });
+            }
+
+            console.error(
+                "Erreur de sécurité des licences :",
+                error.code || error.name
+            );
+
+            return response.status(500).json({
+                error:
+                    "Erreur interne de sécurité des licences."
+            });
+        }
+    };
+}
+
+/* ==========================================================
+   ÉTAT DE LA SÉCURITÉ DES LICENCES
+========================================================== */
+
+router.get(
+    "/licences/securite/statut",
+    verifyToken,
+    requireAdmin,
+    licenseSecurityHandler(
+        getLicenseSecurityStatus
+    )
+);
+
+/* ==========================================================
+   CONFIGURATION AUTHENTICATOR
+   VÉRIFICATION DU MOT DE PASSE
+========================================================== */
+
+router.post(
+    "/licences/securite/configuration",
+    verifyToken,
+    requireAdmin,
+    licenseSecurityHandler(
+        beginLicenseSecurityConfiguration
+    )
+);
+
+/* ==========================================================
+   CONFIGURATION AUTHENTICATOR
+   VÉRIFICATION DU CODE E-MAIL
+========================================================== */
+
+router.post(
+    "/licences/securite/verification-email",
+    verifyToken,
+    requireAdmin,
+    licenseSecurityHandler(
+        verifyLicenseConfigurationEmail
+    )
+);
+
+/* ==========================================================
+   CONFIGURATION AUTHENTICATOR
+   ACTIVATION DE LA PROTECTION TOTP
+========================================================== */
+
+router.post(
+    "/licences/securite/activation",
+    verifyToken,
+    requireAdmin,
+    licenseSecurityHandler(
+        activateLicenseSecurity
+    )
+);
+
+/* ==========================================================
+   AUTORISATION DE GÉNÉRATION DES LICENCES
+========================================================== */
+
+router.post(
+    "/licences/securite/autorisation",
+    verifyToken,
+    requireAdmin,
+    licenseSecurityHandler(
+        authorizeLicenseGeneration
+    )
+);
 
 /* ==========================================================
    GÉNÉRATION ADMINISTRATIVE DES LICENCES
@@ -162,9 +283,10 @@ router.post(
             periodicite
         } = request.body || {};
 
-
         const administrateurId =
             request.user.id;
+
+        response.set("Cache-Control", "no-store");
 
 
         /* ==================================================
@@ -236,38 +358,14 @@ router.post(
 
 
             /* ==============================================
-               VÉRIFICATION DE L'ADMINISTRATEUR
+               VÉRIFICATION ET CONSOMMATION
+               DE L'AUTORISATION AUTHENTICATOR
             ============================================== */
 
-            const [administrateurs] =
-                await connection.query(
-                    `
-                        SELECT id
-
-                        FROM administrateur
-
-                        WHERE id = ?
-
-                        FOR SHARE
-                    `,
-                    [
-                        administrateurId
-                    ]
-                );
-
-
-            if (administrateurs.length === 0)
-            {
-                await connection.rollback();
-
-                transactionStarted =
-                    false;
-
-                return response.status(403).json({
-                    error:
-                        "Administrateur introuvable"
-                });
-            }
+            await consumeLicenseGenerationAuthorization(
+                connection,
+                request
+            );
 
 
             /* ==============================================
@@ -549,10 +647,19 @@ router.post(
 
 
             /* ==============================================
-               RÉPONSE AU CLIENT
+               LIBÉRATION DE LA CONNEXION SQL
             ============================================== */
 
-            return response.status(201).json({
+            connection.release();
+
+            connection = null;
+
+
+            /* ==============================================
+               PRÉPARATION DE LA RÉPONSE
+            ============================================== */
+
+            const generationData = {
                 message:
                     `${quantite} licence(s) générée(s) avec succès`,
 
@@ -570,6 +677,51 @@ router.post(
 
                 licences:
                     licencesCreees
+            };
+
+
+            /* ==============================================
+               NOTIFICATION DE SÉCURITÉ PAR E-MAIL
+            ============================================== */
+
+            let notificationEnvoyee =
+                false;
+
+
+            try
+            {
+                await sendLicenseGenerationNotification(
+                    administrateurId,
+                    generationData
+                );
+
+                notificationEnvoyee =
+                    true;
+            }
+            catch (notificationError)
+            {
+                console.error(
+                    "Échec de la notification de génération des licences :",
+                    notificationError.code ||
+                    notificationError.name
+                );
+            }
+
+
+            /* ==============================================
+               RÉPONSE AU CLIENT
+            ============================================== */
+
+            return response.status(201).json({
+                ...generationData,
+
+                notification_email:
+                    notificationEnvoyee,
+
+                avertissement:
+                    notificationEnvoyee
+                        ? null
+                        : "Les licences ont été générées, mais la notification par e-mail n'a pas pu être envoyée."
             });
         }
         catch (error)
@@ -591,7 +743,8 @@ router.post(
                 {
                     console.error(
                         "Erreur lors de l'annulation :",
-                        rollbackError
+                        rollbackError.code ||
+                        rollbackError.name
                     );
 
                     connection.destroy();
@@ -602,9 +755,30 @@ router.post(
             }
 
 
+            /* ==============================================
+               ERREURS DE SÉCURITÉ
+            ============================================== */
+
+            if (
+                Number.isInteger(error.status) &&
+                error.status >= 400 &&
+                error.status < 600
+            )
+            {
+                return response.status(error.status).json({
+                    error:
+                        error.message
+                });
+            }
+
+
+            /* ==============================================
+               ERREURS INTERNES
+            ============================================== */
+
             console.error(
                 "Erreur de génération des licences :",
-                error
+                error.code || error.name
             );
 
 
