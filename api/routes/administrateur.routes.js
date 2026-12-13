@@ -40,6 +40,11 @@ const {
 } =
     require("../services/license-security");
 
+    const {
+    beginAccountSecurity,
+    confirmAccountSecurity
+} =
+    require("../services/account-security");
     
 
 /* ==========================================================
@@ -4036,422 +4041,519 @@ router.put(
 );
 
 /* ==========================================================
+   /* ==========================================================
+   GESTION DES ERREURS DE SÉCURITÉ DU COMPTE
+========================================================== */
+
+function accountSecurityHandler(handler)
+{
+    return async (request, response) =>
+    {
+        response.set(
+            "Cache-Control",
+            "no-store"
+        );
+
+        try
+        {
+            const result =
+                await handler(request);
+
+            return response.status(
+                result.challenge_token ? 202 : 200
+            ).json(result);
+        }
+        catch (error)
+        {
+            if (
+                Number.isInteger(error.status) &&
+                error.status >= 400 &&
+                error.status < 600
+            )
+            {
+                return response.status(
+                    error.status
+                ).json({
+                    error: error.message
+                });
+            }
+
+            if (error.code === "ER_DUP_ENTRY")
+            {
+                return response.status(409).json({
+                    error:
+                        "Cette adresse e-mail est déjà utilisée"
+                });
+            }
+
+            console.error(
+                "Erreur de sécurité du compte :",
+                error.code || error.name
+            );
+
+            return response.status(500).json({
+                error:
+                    "Erreur interne de sécurité du compte"
+            });
+        }
+    };
+}
+
+
+/* ==========================================================
+   CRÉATION D'UNE ERREUR DE COMPTE
+========================================================== */
+
+function accountSecurityError(message, status)
+{
+    const error =
+        new Error(message);
+
+    error.status =
+        status;
+
+    return error;
+}
+
+
+/* ==========================================================
+   VALIDATION DES INFORMATIONS PERSONNELLES
+========================================================== */
+
+function validateAdminAccountData(request)
+{
+    let {
+        nom,
+        prenom,
+        email,
+        mot_de_passe_actuel
+    } = request.body || {};
+
+    if (
+        typeof nom !== "string" ||
+        typeof prenom !== "string" ||
+        typeof email !== "string" ||
+        typeof mot_de_passe_actuel !== "string"
+    )
+    {
+        throw accountSecurityError(
+            "Tous les champs sont obligatoires",
+            400
+        );
+    }
+
+    nom =
+        nom.trim();
+
+    prenom =
+        prenom.trim();
+
+    email =
+        email.trim().toLowerCase();
+
+    if (
+        nom.length < 2 ||
+        nom.length > 50 ||
+        !namePattern.test(nom) ||
+        prenom.length < 2 ||
+        prenom.length > 50 ||
+        !namePattern.test(prenom)
+    )
+    {
+        throw accountSecurityError(
+            "Nom ou prénom invalide",
+            400
+        );
+    }
+
+    if (
+        email.length > 254 ||
+        !emailPattern.test(email)
+    )
+    {
+        throw accountSecurityError(
+            "Adresse e-mail invalide",
+            400
+        );
+    }
+
+    if (
+        !mot_de_passe_actuel ||
+        Buffer.byteLength(
+            mot_de_passe_actuel,
+            "utf8"
+        ) > 72
+    )
+    {
+        throw accountSecurityError(
+            "Mot de passe actuel invalide",
+            400
+        );
+    }
+
+    return {
+        nom,
+        prenom,
+        email
+    };
+}
+
+
+/* ==========================================================
+   VÉRIFICATION DE LA DISPONIBILITÉ DE L'ADRESSE E-MAIL
+========================================================== */
+
+async function checkAdminEmailAvailability(
+    connection,
+    email,
+    administrateurId
+)
+{
+    const [existingAccounts] =
+        await connection.query(
+            `
+                SELECT id
+
+                FROM administrateur
+
+                WHERE email = ?
+                  AND id <> ?
+
+                UNION ALL
+
+                SELECT id
+
+                FROM professeur
+
+                WHERE email = ?
+
+                UNION ALL
+
+                SELECT id
+
+                FROM eleve
+
+                WHERE email = ?
+            `,
+            [
+                email,
+                administrateurId,
+                email,
+                email
+            ]
+        );
+
+    if (existingAccounts.length > 0)
+    {
+        throw accountSecurityError(
+            "Cette adresse e-mail est déjà utilisée",
+            409
+        );
+    }
+}
+
+
+/* ==========================================================
    MODIFICATION DU COMPTE ADMINISTRATEUR
+   DEMANDE DU CODE DE CONFIRMATION
 ========================================================== */
 
 router.put(
     "/mon-compte",
+
     verifyToken,
+
     requireAdmin,
-    (request, response) =>
-    {
-        let {
-            nom,
-            prenom,
-            email,
-            mot_de_passe_actuel
-        } = request.body || {};
 
-        const administrateurId =
-            request.user.id;
-
-        /* ==================================================
-           VÉRIFICATION DES CHAMPS
-        ================================================== */
-
-        if (
-            typeof nom !== "string" ||
-            typeof prenom !== "string" ||
-            typeof email !== "string" ||
-            typeof mot_de_passe_actuel !== "string"
-        )
+    accountSecurityHandler(
+        async (request) =>
         {
-            return response.status(400).json({
-                error: "Tous les champs sont obligatoires"
-            });
+            const data =
+                validateAdminAccountData(request);
+
+            const administrateurId =
+                request.user.id;
+
+            await checkAdminEmailAvailability(
+                database.promise(),
+                data.email,
+                administrateurId
+            );
+
+            return await beginAccountSecurity(
+                request,
+                "modification_email",
+                data
+            );
         }
+    )
+);
 
-        nom = nom.trim();
-        prenom = prenom.trim();
-        email = email.trim().toLowerCase();
 
-        if (
-            nom.length < 2 ||
-            nom.length > 50 ||
-            !namePattern.test(nom) ||
-            prenom.length < 2 ||
-            prenom.length > 50 ||
-            !namePattern.test(prenom)
-        )
+/* ==========================================================
+   MODIFICATION DU COMPTE ADMINISTRATEUR
+   CONFIRMATION ET ENREGISTREMENT
+========================================================== */
+
+router.post(
+    "/mon-compte/confirmation",
+
+    verifyToken,
+
+    requireAdmin,
+
+    accountSecurityHandler(
+        async (request) =>
         {
-            return response.status(400).json({
-                error: "Nom ou prénom invalide"
-            });
-        }
+            const data =
+                validateAdminAccountData(request);
 
-        if (
-            email.length > 254 ||
-            !emailPattern.test(email)
-        )
-        {
-            return response.status(400).json({
-                error: "Adresse e-mail invalide"
-            });
-        }
+            return await confirmAccountSecurity(
+                request,
 
-        if (!mot_de_passe_actuel)
-        {
-            return response.status(400).json({
-                error: "Mot de passe actuel obligatoire"
-            });
-        }
+                "modification_email",
 
-        /* ==================================================
-           RECHERCHE DU COMPTE CONNECTÉ
-        ================================================== */
+                data,
 
-        database.query(
-            `
-                SELECT id, mot_de_passe
-                FROM administrateur
-                WHERE id = ?
-            `,
-            [administrateurId],
-            async (accountError, accounts) =>
-            {
-                if (accountError)
+                async (connection, admin) =>
                 {
-                    console.error(accountError);
+                    /* ======================================
+                       VÉRIFICATION DE L'ADRESSE E-MAIL
+                    ====================================== */
 
-                    return response.status(500).json({
-                        error: "Erreur serveur"
-                    });
-                }
-
-                if (accounts.length === 0)
-                {
-                    return response.status(404).json({
-                        error: "Compte administrateur introuvable"
-                    });
-                }
-
-                /* ==========================================
-                   VÉRIFICATION DU MOT DE PASSE
-                ========================================== */
-
-                let passwordValid;
-
-                try
-                {
-                    passwordValid = await bcrypt.compare(
-                        mot_de_passe_actuel,
-                        accounts[0].mot_de_passe
+                    await checkAdminEmailAvailability(
+                        connection,
+                        data.email,
+                        admin.id
                     );
-                }
-                catch (error)
-                {
-                    console.error(error);
 
-                    return response.status(500).json({
-                        error: "Erreur serveur"
-                    });
-                }
+                    /* ======================================
+                       ENREGISTREMENT DES INFORMATIONS
+                    ====================================== */
 
-                if (!passwordValid)
-                {
-                    return response.status(401).json({
-                        error: "Mot de passe actuel incorrect"
-                    });
-                }
+                    await connection.query(
+                        `
+                            UPDATE administrateur
 
-                /* ==========================================
-                   VÉRIFICATION DE L'ADRESSE E-MAIL
-                ========================================== */
+                            SET nom = ?,
+                                prenom = ?,
+                                email = ?
 
-                database.query(
-                    `
-                        SELECT id
-                        FROM administrateur
-                        WHERE email = ?
-                        AND id <> ?
+                            WHERE id = ?
+                        `,
+                        [
+                            data.nom,
+                            data.prenom,
+                            data.email,
+                            admin.id
+                        ]
+                    );
 
-                        UNION ALL
+                    return {
+                        message:
+                            "Informations personnelles modifiées avec succès",
 
-                        SELECT id
-                        FROM professeur
-                        WHERE email = ?
+                        administrateur: {
+                            id: admin.id,
 
-                        UNION ALL
+                            nom: data.nom,
 
-                        SELECT id
-                        FROM eleve
-                        WHERE email = ?
-                    `,
-                    [
-                        email,
-                        administrateurId,
-                        email,
-                        email
-                    ],
-                    (emailError, existingAccounts) =>
-                    {
-                        if (emailError)
-                        {
-                            console.error(emailError);
+                            prenom: data.prenom,
 
-                            return response.status(500).json({
-                                error: "Erreur serveur"
-                            });
+                            email: data.email
                         }
+                    };
+                }
+            );
+        }
+    )
+);
 
-                        if (existingAccounts.length > 0)
-                        {
-                            return response.status(409).json({
-                                error: "Cette adresse e-mail est déjà utilisée"
-                            });
-                        }
 
-                        /* ==================================
-                           ENREGISTREMENT
-                        ================================== */
+/* ==========================================================
+   VALIDATION DU NOUVEAU MOT DE PASSE
+========================================================== */
 
-                        database.query(
-                            `
-                                UPDATE administrateur
+function validateAdminPasswordData(request)
+{
+    const {
+        mot_de_passe_actuel,
+        nouveau_mot_de_passe
+    } = request.body || {};
 
-                                SET
-                                    nom = ?,
-                                    prenom = ?,
-                                    email = ?
-
-                                WHERE id = ?
-                            `,
-                            [
-                                nom,
-                                prenom,
-                                email,
-                                administrateurId
-                            ],
-                            (updateError, result) =>
-                            {
-                                if (updateError)
-                                {
-                                    console.error(updateError);
-
-                                    if (updateError.code === "ER_DUP_ENTRY")
-                                    {
-                                        return response.status(409).json({
-                                            error: "Cette adresse e-mail est déjà utilisée"
-                                        });
-                                    }
-
-                                    return response.status(500).json({
-                                        error: "Erreur serveur"
-                                    });
-                                }
-
-                                if (result.affectedRows === 0)
-                                {
-                                    return response.status(404).json({
-                                        error: "Compte administrateur introuvable"
-                                    });
-                                }
-
-                                response.status(200).json({
-                                    message: "Informations personnelles modifiées avec succès",
-
-                                    administrateur: {
-                                        id: administrateurId,
-                                        nom: nom,
-                                        prenom: prenom,
-                                        email: email
-                                    }
-                                });
-                            }
-                        );
-                    }
-                );
-            }
+    if (
+        typeof mot_de_passe_actuel !== "string" ||
+        typeof nouveau_mot_de_passe !== "string"
+    )
+    {
+        throw accountSecurityError(
+            "Tous les champs sont obligatoires",
+            400
         );
     }
-);
+
+    if (
+        !mot_de_passe_actuel ||
+        Buffer.byteLength(
+            mot_de_passe_actuel,
+            "utf8"
+        ) > 72
+    )
+    {
+        throw accountSecurityError(
+            "Mot de passe actuel invalide",
+            400
+        );
+    }
+
+    if (
+        nouveau_mot_de_passe.length < 8 ||
+        Buffer.byteLength(
+            nouveau_mot_de_passe,
+            "utf8"
+        ) > 72 ||
+        !/\p{L}/u.test(nouveau_mot_de_passe) ||
+        !/\d/.test(nouveau_mot_de_passe)
+    )
+    {
+        throw accountSecurityError(
+            "Le nouveau mot de passe doit contenir au moins 8 caractères, au moins une lettre et un chiffre, sans dépasser 72 octets",
+            400
+        );
+    }
+
+    if (
+        mot_de_passe_actuel ===
+        nouveau_mot_de_passe
+    )
+    {
+        throw accountSecurityError(
+            "Le nouveau mot de passe doit être différent de l'ancien",
+            400
+        );
+    }
+
+    return {
+        nouveau_mot_de_passe
+    };
+}
+
 
 /* ==========================================================
    MODIFICATION DU MOT DE PASSE ADMINISTRATEUR
+   DEMANDE DU CODE DE CONFIRMATION
 ========================================================== */
 
 router.put(
     "/mon-compte/mot-de-passe",
+
     verifyToken,
+
     requireAdmin,
-    async (request, response) =>
-    {
-        const {
-            mot_de_passe_actuel,
-            nouveau_mot_de_passe
-        } = request.body || {};
 
-        const administrateurId = request.user.id;
-
-        /* ==================================================
-           VALIDATION DES MOTS DE PASSE
-        ================================================== */
-
-        if (
-            typeof mot_de_passe_actuel !== "string" ||
-            typeof nouveau_mot_de_passe !== "string"
-        )
+    accountSecurityHandler(
+        async (request) =>
         {
-            return response.status(400).json({
-                error: "Tous les champs sont obligatoires"
-            });
+            const data =
+                validateAdminPasswordData(request);
+
+            return await beginAccountSecurity(
+                request,
+
+                "modification_mot_de_passe",
+
+                data
+            );
         }
+    )
+);
 
-        if (
-            !mot_de_passe_actuel ||
-            nouveau_mot_de_passe.length < 8 ||
-            nouveau_mot_de_passe.length > 72 ||
-            !/\p{L}/u.test(nouveau_mot_de_passe) ||
-            !/\d/.test(nouveau_mot_de_passe)
-        )
+
+/* ==========================================================
+   MODIFICATION DU MOT DE PASSE ADMINISTRATEUR
+   CONFIRMATION ET ENREGISTREMENT
+========================================================== */
+
+router.post(
+    "/mon-compte/mot-de-passe/confirmation",
+
+    verifyToken,
+
+    requireAdmin,
+
+    accountSecurityHandler(
+        async (request) =>
         {
-            return response.status(400).json({
-                error: "Le nouveau mot de passe doit contenir entre 8 et 72 caractères, au moins une lettre et un chiffre"
-            });
-        }
+            const data =
+                validateAdminPasswordData(request);
 
-        try
-        {
-            /* ==============================================
-               RECHERCHE DU COMPTE
-            ============================================== */
+            return await confirmAccountSecurity(
+                request,
 
-            database.query(
-                `
-                    SELECT id, mot_de_passe
-                    FROM administrateur
-                    WHERE id = ?
-                `,
-                [administrateurId],
-                async (accountError, accounts) =>
+                "modification_mot_de_passe",
+
+                data,
+
+                async (connection, admin) =>
                 {
-                    if (accountError)
-                    {
-                        console.error(accountError);
+                    /* ======================================
+                       REFUS DU MOT DE PASSE IDENTIQUE
+                    ====================================== */
 
-                        return response.status(500).json({
-                            error: "Erreur serveur"
-                        });
-                    }
+                    const samePassword =
+                        await bcrypt.compare(
+                            data.nouveau_mot_de_passe,
 
-                    if (accounts.length === 0)
-                    {
-                        return response.status(404).json({
-                            error: "Compte administrateur introuvable"
-                        });
-                    }
-
-                    try
-                    {
-                        /* ==================================
-                           VÉRIFICATION DU MOT DE PASSE ACTUEL
-                        ================================== */
-
-                        const passwordValid = await bcrypt.compare(
-                            mot_de_passe_actuel,
-                            accounts[0].mot_de_passe
+                            admin.mot_de_passe
                         );
 
-                        if (!passwordValid)
-                        {
-                            return response.status(401).json({
-                                error: "Mot de passe actuel incorrect"
-                            });
-                        }
+                    if (samePassword)
+                    {
+                        throw accountSecurityError(
+                            "Le nouveau mot de passe doit être différent de l'ancien",
 
-                        /* ==================================
-                           REFUS DU MOT DE PASSE IDENTIQUE
-                        ================================== */
-
-                        const samePassword = await bcrypt.compare(
-                            nouveau_mot_de_passe,
-                            accounts[0].mot_de_passe
+                            400
                         );
+                    }
 
-                        if (samePassword)
-                        {
-                            return response.status(400).json({
-                                error: "Le nouveau mot de passe doit être différent de l'ancien"
-                            });
-                        }
+                    /* ======================================
+                       HACHAGE DU NOUVEAU MOT DE PASSE
+                    ====================================== */
 
-                        /* ==================================
-                           CHIFFREMENT DU NOUVEAU MOT DE PASSE
-                        ================================== */
+                    const hashedPassword =
+                        await bcrypt.hash(
+                            data.nouveau_mot_de_passe,
 
-                        const hashedPassword = await bcrypt.hash(
-                            nouveau_mot_de_passe,
                             12
                         );
 
-                        /* ==================================
-                           ENREGISTREMENT
-                        ================================== */
+                    /* ======================================
+                       ENREGISTREMENT DU MOT DE PASSE
+                    ====================================== */
 
-                        database.query(
-                            `
-                                UPDATE administrateur
-                                SET mot_de_passe = ?
-                                WHERE id = ?
-                            `,
-                            [
-                                hashedPassword,
-                                administrateurId
-                            ],
-                            (updateError, result) =>
-                            {
-                                if (updateError)
-                                {
-                                    console.error(updateError);
+                    await connection.query(
+                        `
+                            UPDATE administrateur
 
-                                    return response.status(500).json({
-                                        error: "Erreur serveur"
-                                    });
-                                }
+                            SET mot_de_passe = ?
 
-                                if (result.affectedRows === 0)
-                                {
-                                    return response.status(404).json({
-                                        error: "Compte administrateur introuvable"
-                                    });
-                                }
+                            WHERE id = ?
+                        `,
+                        [
+                            hashedPassword,
 
-                                return response.status(200).json({
-                                    message: "Mot de passe modifié avec succès"
-                                });
-                            }
-                        );
-                    }
-                    catch (error)
-                    {
-                        console.error(error);
+                            admin.id
+                        ]
+                    );
 
-                        return response.status(500).json({
-                            error: "Erreur serveur"
-                        });
-                    }
+                    return {
+                        message:
+                            "Mot de passe modifié avec succès"
+                    };
                 }
             );
         }
-        catch (error)
-        {
-            console.error(error);
-
-            return response.status(500).json({
-                error: "Erreur serveur"
-            });
-        }
-    }
+    )
 );
 
 /* ==========================================================
