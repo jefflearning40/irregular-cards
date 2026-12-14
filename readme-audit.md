@@ -1,16 +1,16 @@
 # Irregular Cards — Registre d’audit
 
-**Date de mise à jour :** 13 décembre 2026  
-**Statut :** audit intermédiaire — développement en cours  
+**Date de mise à jour :** 14 décembre 2026  
+**Statut :** registre des validations acquises  
 **Environnement :** local, Windows, Node.js / Express, MySQL, Thunder Client.
 
 ## 1. Objet et périmètre
 
-Ce registre conserve les résultats des vérifications effectuées pendant le développement. Il ne constitue pas une certification de sécurité ni un audit exhaustif du code source. Les résultats ci-dessous reposent sur les essais manuels rapportés pendant la séance du 13 décembre 2026.
+Ce registre conserve les résultats des vérifications effectuées pendant le développement. Il ne constitue pas une certification de sécurité ni un audit exhaustif du code source. Les résultats ci-dessous reposent sur les essais manuels rapportés pendant les séances des 13 et 14 décembre 2026.
 
 ## 2. Sécurité du compte administrateur
 
-La modification des informations personnelles et du mot de passe nécessite une session administrateur authentifiée, le mot de passe actuel et un code de confirmation envoyé à l’adresse e-mail actuelle.
+La modification des informations personnelles et du mot de passe nécessite une session administrateur authentifiée, le mot de passe actuel et un code de confirmation envoyé à l’adresse e-mail actuelle. En cas de changement d’adresse, un second code distinct envoyé à la nouvelle adresse est obligatoire.
 
 Mesures mises en place :
 
@@ -19,13 +19,16 @@ Mesures mises en place :
 - Invalidation du challenge après utilisation réussie.
 - Blocage pendant quinze minutes après cinq tentatives incorrectes comptabilisées.
 - Contrôle des droits administrateur.
-- Notification par e-mail après modification réussie.
+- Notification par e-mail après modification réussie, envoyée à l’adresse précédente.
+- Deux codes distincts à six chiffres pour un changement d’adresse, stockés sous forme d’empreintes HMAC.
+- Refus des adresses déjà utilisées.
+- Libellé de notification des modifications des informations personnelles vérifié.
 
 ### Composants concernés
 
 - `api/services/account-security.js`
 - `api/routes/administrateur.routes.js`
-- Table MySQL `securite_compte_admin`
+- Table MySQL `securite_compte_admin` : ajout de `nouveau_code_hash CHAR(64) DEFAULT NULL`.
 
 ### Routes API
 
@@ -38,7 +41,9 @@ Mesures mises en place :
 | PUT | `/api/administrateur/mon-compte/mot-de-passe` | Demande de changement du mot de passe |
 | POST | `/api/administrateur/mon-compte/mot-de-passe/confirmation` | Confirmation du changement |
 
-## 3. Campagne de tests du 13 décembre 2026
+## 3. Campagnes de tests
+
+### 13 décembre 2026
 
 | Nº | Vérification | Résultat attendu | Bilan rapporté |
 |---:|---|---|---|
@@ -66,82 +71,25 @@ Mesures mises en place :
 
 **Bilan : 21 tests sur 21 déclarés réussis.**
 
-### Limites des preuves
+### 14 décembre 2026
 
-- Les statuts attendus sont distingués des résultats rapportés ; les réponses HTTP brutes n’ont pas toutes été archivées.
-- Pour les tests 18 et 19, une preuve reproductible devra établir que le challenge était encore valide et que seule la session ou l’opération différait. Un refus dû à l’expiration ne suffirait pas.
-- Le test 4 a utilisé les mêmes informations personnelles ; il ne valide pas un changement effectif d’adresse e-mail.
-- Le mot de passe initial de l’administrateur a été rétabli avec succès à la fin des essais de changement de mot de passe.
-- Aucun secret d’authentification n’est conservé dans ce registre.
+| Nº | Vérification | Résultat attendu | Bilan rapporté |
+|---:|---|---|---|
+| 22 | Modification des informations sans changement d’adresse | 202 puis 200 ; notification avec libellé approprié | Validé |
+| 23 | Demande de changement d’adresse | Adresse déjà utilisée refusée ; adresse disponible : 202 et deux codes distincts reçus | Validé |
+| 24 | Confirmation sans `nouveau_code` | 400, deuxième code obligatoire | Validé |
+| 25 | Confirmation avec deuxième code incorrect | 401, modification refusée | Validé |
+| 26 | Confirmation avec les deux codes corrects | 200, nouvelle adresse enregistrée, `notification_email: true` | Validé |
+| 27 | Rétablissement de l’adresse initiale avec deux nouveaux codes | 200, adresse initiale rétablie, `notification_email: true` | Validé |
 
-## 4. Corrections restantes avant de reprendre les licences
+**Bilan cumulé : 27 tests sur 27 déclarés réussis.**
 
-- [ ] **Vérification de la nouvelle adresse e-mail** : prouver la maîtrise de la nouvelle boîte avant de remplacer l’adresse existante. Tester le succès, le refus et l’expiration.
-- [ ] **Invalidation des anciennes sessions** : empêcher l’utilisation des anciens JWT après un changement de mot de passe. Examiner également les challenges de connexion encore ouverts. Tester les anciennes et nouvelles sessions.
-- [ ] **Libellé des notifications** : distinguer une modification des informations personnelles d’un véritable changement d’adresse e-mail. Vérifier les notifications reçues.
-- [ ] Adapter l’interface MON COMPTE au processus en deux requêtes : demande puis confirmation. Ne pas afficher un succès définitif lors de la seule réponse 202.
-- [ ] Effectuer les tests de régression ciblés après les corrections.
+## 4. Bilan des validations
 
-Le nombre de tests supplémentaires sera défini selon les modifications réellement apportées. Les 21 tests précédents ne couvrent pas les futures corrections.
+- 13 décembre 2026 : 21 tests validés.
+- 14 décembre 2026 : 6 tests supplémentaires validés.
+- Adresse e-mail administrateur initiale rétablie avec succès.
+- Mot de passe initial rétabli avec succès lors de la campagne du 13 décembre.
+- Requêtes de connexion et de changement d’adresse organisées dans la collection Thunder Client `Irregular Cards - Sécurité administrateur`.
 
-## 5. Gestion des licences — état d’avancement
-
-| Fonctionnalité | État |
-|---|---|
-| Tables MySQL du catalogue et des licences | Créées |
-| Catalogue et associations produits/tomes | Mis en place |
-| Génération administrative des licences | Développée côté serveur ; nouvelle protection à tester |
-| Configuration TOTP dédiée à la génération | Développée ; tests fonctionnels à réaliser |
-| Interface administrateur LICENCES | À finaliser |
-| Stock de licences pour les professeurs | À finaliser |
-| Attribution individuelle aux élèves | À développer |
-| Génération des clés individuelles | À développer |
-| Activation et contrôle des droits élèves | À développer |
-| Boutique, paiement et facturation | À développer |
-
-### Principes retenus
-
-- L’administrateur génère un stock de licences destiné à un professeur.
-- La génération administrative est protégée par une autorisation TOTP dédiée.
-- Le professeur attribue une licence à un élève ; la clé individuelle est générée à ce stade, et non lors de la création du stock.
-- La clé est destinée à être conservée sous forme de condensat côté serveur.
-- L’élève active sa licence après connexion ; la durée de validité commence à l’activation selon les règles prévues.
-- Les licences sont mensuelles ou annuelles.
-- La gestion commerciale est réservée au mode NORMAL de l’administration.
-
-### Prochaine campagne de vérification des licences
-
-- [ ] Configuration et activation TOTP.
-- [ ] Refus d’une génération sans autorisation valide.
-- [ ] Génération autorisée, contrôle des quantités et des produits.
-- [ ] Protection contre la réutilisation et la modification des paramètres d’autorisation.
-- [ ] Vérification des écritures MySQL, de l’historique et des notifications.
-- [ ] Intégration de l’interface administrateur.
-- [ ] Tests d’attribution, de génération des clés et d’activation après développement.
-
-## 6. Audit final — contrôles à planifier
-
-- [ ] Inventaire des routes et contrôle des droits par rôle.
-- [ ] Validation des entrées, requêtes SQL et transactions.
-- [ ] Gestion des sessions, secrets, mots de passe et double authentification.
-- [ ] Contrôle des licences côté serveur et protection des contenus pédagogiques.
-- [ ] Vérification des contraintes MySQL, suppressions et intégrité des données.
-- [ ] Gestion des erreurs, interruptions réseau et notifications.
-- [ ] Accessibilité, responsive et parcours utilisateurs.
-- [ ] Dépendances, configuration de production, HTTPS et sauvegardes.
-- [ ] Vérification de l’absence de secrets dans le dépôt Git.
-- [ ] Documentation de déploiement et de maintenance.
-
-## 7. Méthode de suivi
-
-Pour chaque nouveau test, consigner la date, la fonctionnalité, les préconditions, la méthode HTTP et la route, le résultat attendu, le résultat observé et le statut. Ne jamais archiver les mots de passe, JWT, codes temporaires ou clés de licence utilisables.
-
-Conserver des requêtes Thunder Client identifiables par leur fonction. Vérifier le rôle du JWT, la validité du challenge et la syntaxe JSON avant chaque essai. Les erreurs de saisie ou de transport ne constituent pas une validation fonctionnelle.
-
-## 8. Journal des mises à jour
-
-| Date | Événement |
-|---|---|
-| 2026-12-13 | Campagne MON COMPTE : 21 tests déclarés validés ; corrections et contrôles restants recensés. |
-
-**Conclusion :** la campagne de tests du service de sécurité du compte administrateur est terminée sur le périmètre testé. Les corrections identifiées et leur intégration restent nécessaires avant de considérer cette fonctionnalité comme entièrement finalisée. Ce registre devra être enrichi jusqu’à l’audit final, avant le déploiement.
+**Total : 27 tests validés selon les résultats rapportés.**

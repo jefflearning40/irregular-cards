@@ -311,6 +311,7 @@ async function invalidateAccountChallenge(
             SET token_hash = NULL,
                 session_hash = NULL,
                 code_hash = NULL,
+                nouveau_code_hash = NULL,
                 operation_hash = NULL,
                 type_operation = NULL,
                 date_expiration = NULL
@@ -382,19 +383,52 @@ async function registerFailure(
 }
 
 /* ==========================================================
+   IDENTIFICATION DE L'OPÉRATION
+========================================================== */
+
+function isEmailChange(admin, type, data)
+{
+    return (
+        type === "modification_email" &&
+        data.email.trim().toLowerCase() !==
+        admin.email.trim().toLowerCase()
+    );
+}
+
+function getOperationLabel(type, emailChanged)
+{
+    if (type === "modification_mot_de_passe")
+    {
+        return "Modification du mot de passe";
+    }
+
+    if (emailChanged)
+    {
+        return "Modification de l'adresse e-mail";
+    }
+
+    return "Modification des informations personnelles";
+}
+
+/* ==========================================================
    ENVOI DU CODE DE CONFIRMATION
 ========================================================== */
 
 async function sendAccountSecurityEmail(
     email,
     code,
-    type
+    type,
+    emailChanged = false,
+    newAddress = false
 )
 {
     const operation =
-        type === "modification_email"
-            ? "modification de votre adresse e-mail"
-            : "modification de votre mot de passe";
+        getOperationLabel(type, emailChanged);
+
+    const description =
+        newAddress
+            ? "Ce code permet de vérifier votre nouvelle adresse e-mail."
+            : "Ce code permet de confirmer votre demande depuis votre adresse e-mail actuelle.";
 
     await mailTransporter.sendMail({
         from: process.env.MAIL_FROM,
@@ -402,10 +436,14 @@ async function sendAccountSecurityEmail(
         to: email,
 
         subject:
-            "Irregular Cards - Sécurité de votre compte",
+            newAddress
+                ? "Irregular Cards - Vérification de votre nouvelle adresse e-mail"
+                : "Irregular Cards - Sécurité de votre compte",
 
         text:
-            `Une demande de ${operation} a été effectuée.\n\n` +
+            `Opération : ${operation}\n\n` +
+
+            `${description}\n\n` +
 
             `Votre code de confirmation est : ${code}\n\n` +
 
@@ -415,7 +453,6 @@ async function sendAccountSecurityEmail(
             "ne communiquez pas ce code."
     });
 }
-
 /* ==========================================================
    CRÉATION DU DÉFI DE SÉCURITÉ
 ========================================================== */
@@ -506,6 +543,9 @@ async function beginAccountSecurity(
                 };
             }
 
+            const emailChanged =
+                isEmailChange(admin, type, data);
+
             const token =
                 crypto.randomBytes(32).toString("hex");
 
@@ -514,11 +554,32 @@ async function beginAccountSecurity(
                     crypto.randomInt(0, 1000000)
                 ).padStart(6, "0");
 
+            let newCode = null;
+
+            if (emailChanged)
+            {
+                do
+                {
+                    newCode =
+                        String(
+                            crypto.randomInt(0, 1000000)
+                        ).padStart(6, "0");
+                }
+                while (newCode === code);
+            }
+
             const tokenHash =
                 hashValue(token);
 
             const codeHash =
                 hashValue(`${tokenHash}:${code}`);
+
+            const newCodeHash =
+                emailChanged
+                    ? hashValue(
+                        `${tokenHash}:nouvelle-adresse:${newCode}`
+                    )
+                    : null;
 
             const operationHash =
                 getOperationHash(
@@ -534,6 +595,7 @@ async function beginAccountSecurity(
                     SET token_hash = ?,
                         session_hash = ?,
                         code_hash = ?,
+                        nouveau_code_hash = ?,
                         operation_hash = ?,
                         type_operation = ?,
 
@@ -551,6 +613,7 @@ async function beginAccountSecurity(
                     tokenHash,
                     sessionHash,
                     codeHash,
+                    newCodeHash,
                     operationHash,
                     type,
                     CHALLENGE_DURATION_MINUTES,
@@ -561,9 +624,13 @@ async function beginAccountSecurity(
             return {
                 valid: true,
                 email: admin.email,
+                newEmail:
+                    emailChanged ? data.email : null,
+                emailChanged,
                 token,
                 tokenHash,
-                code
+                code,
+                newCode
             };
         }
     );
@@ -583,8 +650,20 @@ async function beginAccountSecurity(
         await sendAccountSecurityEmail(
             result.email,
             result.code,
-            type
+            type,
+            result.emailChanged
         );
+
+        if (result.emailChanged)
+        {
+            await sendAccountSecurityEmail(
+                result.newEmail,
+                result.newCode,
+                type,
+                true,
+                true
+            );
+        }
     }
     catch (error)
     {
@@ -618,22 +697,26 @@ async function beginAccountSecurity(
         );
 
         throw securityError(
-            "Impossible d'envoyer le code de confirmation.",
+            "Impossible d'envoyer le ou les codes de confirmation.",
             503
         );
     }
 
     return {
         message:
-            "Un code de confirmation a été envoyé à ton adresse e-mail actuelle.",
+            result.emailChanged
+                ? "Un code a été envoyé à chacune des deux adresses e-mail."
+                : "Un code de confirmation a été envoyé à ton adresse e-mail actuelle.",
 
         challenge_token:
             result.token,
 
+        nouvelle_adresse_a_verifier:
+            result.emailChanged,
+
         expires_in: 300
     };
 }
-
 /* ==========================================================
    INVALIDATION DES DÉFIS DE SÉCURITÉ DES LICENCES
 ========================================================== */
@@ -678,6 +761,11 @@ async function confirmAccountSecurity(
 
     const code =
         String(request.body?.code ?? "").trim();
+
+    const newCode =
+        String(
+            request.body?.nouveau_code ?? ""
+        ).trim();
 
     const password =
         request.body?.mot_de_passe_actuel;
@@ -765,6 +853,20 @@ async function confirmAccountSecurity(
                 );
             }
 
+            const emailChanged =
+                isEmailChange(admin, type, data);
+
+            if (
+                emailChanged &&
+                !/^\d{6}$/.test(newCode)
+            )
+            {
+                throw securityError(
+                    "Le code de la nouvelle adresse e-mail est obligatoire.",
+                    400
+                );
+            }
+
             const passwordValid =
                 await bcrypt.compare(
                     password,
@@ -777,7 +879,21 @@ async function confirmAccountSecurity(
                     hashValue(`${tokenHash}:${code}`)
                 );
 
-            if (!passwordValid || !codeValid)
+            const newCodeValid =
+                !emailChanged ||
+                compareHashes(
+                    security.nouveau_code_hash,
+                    hashValue(
+                        `${tokenHash}:nouvelle-adresse:${newCode}`
+                    )
+                );
+                
+
+            if (
+                !passwordValid ||
+                !codeValid ||
+                !newCodeValid
+            )
             {
                 const blocked =
                     await registerFailure(
@@ -823,6 +939,7 @@ async function confirmAccountSecurity(
             return {
                 valid: true,
                 previousEmail: admin.email,
+                emailChanged,
                 operationResult
             };
         }
@@ -851,13 +968,14 @@ async function confirmAccountSecurity(
                 "Irregular Cards - Modification de votre compte",
 
             text:
-                "Une modification de sécurité de ton compte " +
+                "Une modification de ton compte " +
                 "administrateur vient d'être effectuée.\n\n" +
 
                 `Opération : ${
-                    type === "modification_email"
-                        ? "Modification de l'adresse e-mail"
-                        : "Modification du mot de passe"
+                    getOperationLabel(
+                        type,
+                        result.emailChanged
+                    )
                 }\n\n` +
 
                 `Date : ${new Date().toISOString()}\n\n` +
