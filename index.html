@@ -2990,6 +2990,221 @@
 
 </section>
 
+<!-- =====================================================
+     MODALE DE CONFIRMATION DE SÉCURITÉ ADMINISTRATEUR
+====================================================== -->
+
+<dialog
+    id="admin-account-security-modal"
+    class="admin-account-security-modal"
+    aria-labelledby="admin-account-security-title"
+    aria-describedby="admin-account-security-description"
+>
+
+    <div class="admin-account-security-content">
+
+        <h2 id="admin-account-security-title">
+            Confirmation de sécurité
+        </h2>
+
+        <p id="admin-account-security-operation"></p>
+
+        <p id="admin-account-security-description">
+            Saisissez le code de confirmation reçu
+            sur votre adresse e-mail actuelle.
+        </p>
+
+        <form id="admin-account-security-form">
+
+            <!-- =========================================
+                 CODE DE L'ADRESSE ACTUELLE
+            ========================================== -->
+
+            <div class="admin-account-field">
+
+                <label for="admin-account-security-code">
+                    Code reçu sur votre adresse actuelle
+                </label>
+
+                <input
+                    id="admin-account-security-code"
+                    name="code"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    minlength="6"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    placeholder="000000"
+                    required
+                >
+
+            </div>
+
+
+            <!-- =========================================
+                 CODE DE LA NOUVELLE ADRESSE
+            ========================================== -->
+
+            <div
+                id="admin-account-security-new-code-field"
+                class="admin-account-field"
+                hidden
+            >
+
+                <label for="admin-account-security-new-code">
+                    Code reçu sur votre nouvelle adresse
+                </label>
+
+                <input
+                    id="admin-account-security-new-code"
+                    name="nouveau_code"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    minlength="6"
+                    maxlength="6"
+                    autocomplete="off"
+                    placeholder="000000"
+                    disabled
+                >
+
+            </div>
+
+
+            <!-- =========================================
+                 DURÉE DE VALIDITÉ
+            ========================================== -->
+
+            <p class="admin-account-security-information">
+                Les codes de confirmation sont valables
+                pendant 5 minutes.
+            </p>
+
+            <p
+                id="admin-account-security-countdown"
+                class="admin-account-security-countdown"
+                role="timer"
+            ></p>
+
+
+            <!-- =========================================
+                 AVERTISSEMENT DE RECONNEXION
+            ========================================== -->
+
+            <p
+                id="admin-account-security-warning"
+                class="admin-account-security-warning"
+                hidden
+            >
+                Pour votre sécurité, vous devrez vous
+                reconnecter après cette modification.
+            </p>
+
+
+            <!-- =========================================
+                 MESSAGE
+            ========================================== -->
+
+            <p
+                id="admin-account-security-message"
+                role="status"
+                aria-live="polite"
+            ></p>
+
+
+            <!-- =========================================
+                 ACTIONS
+            ========================================== -->
+
+            <div class="admin-account-actions">
+
+                <button
+                    id="admin-account-security-cancel"
+                    class="admin-button"
+                    type="button"
+                >
+                    ANNULER
+                </button>
+
+                <button
+                    id="admin-account-security-confirm"
+                    class="admin-button"
+                    type="submit"
+                >
+                    CONFIRMER
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</dialog>
+
+<!-- =====================================================
+     MODALE DE CONFIRMATION DE MODIFICATION DU COMPTE
+====================================================== -->
+
+<dialog
+    id="admin-account-success-modal"
+    class="admin-account-success-modal"
+    aria-labelledby="admin-account-success-title"
+    aria-describedby="admin-account-success-message"
+>
+    <h2 id="admin-account-success-title">
+        &gt; MODIFICATION RÉUSSIE
+    </h2>
+
+    <div class="admin-account-success-content">
+
+        <svg
+            class="admin-account-success-icon"
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+        >
+            <circle cx="12" cy="12" r="10"/>
+            <path d="m7 12 3 3 7-7"/>
+        </svg>
+
+        <p id="admin-account-success-message"></p>
+
+    </div>
+
+    <p
+        id="admin-account-success-notification"
+        hidden
+    ></p>
+
+    <p
+        id="admin-account-success-reconnect"
+        hidden
+    >
+        Pour votre sécurité, vous devez maintenant
+        vous reconnecter.
+    </p>
+
+    <div class="admin-account-actions">
+
+        <button
+            id="admin-account-success-button"
+            class="admin-button"
+            type="button"
+        >
+            OK
+        </button>
+
+    </div>
+
+</dialog>
+
                 <!-- =====================================
                      TABLEAU DE BORD
                 ====================================== -->

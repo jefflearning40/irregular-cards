@@ -2637,46 +2637,57 @@ async function updateAdminAccount(
 }
 
 /* ==========================================================
-   MODIFICATION DU MOT DE PASSE ADMINISTRATEUR
+   SÉCURITÉ DU COMPTE ADMINISTRATEUR — REQUÊTE API
 ========================================================== */
 
-async function updateAdminPassword(
-    motDePasseActuel,
-    nouveauMotDePasse
+async function requestAdminAccountSecurity(
+    path,
+    method,
+    payload
 )
 {
-    if (!apiToken || currentRole !== "administrateur")
+    if (
+        !apiToken ||
+        currentRole !== "administrateur"
+    )
     {
-        throw new Error("Session administrateur invalide");
+        throw new Error(
+            "Session administrateur invalide"
+        );
     }
 
+
     let response;
+
 
     try
     {
         response = await fetch(
-            `${API_URL}/administrateur/mon-compte/mot-de-passe`,
+            `${API_URL}/administrateur/mon-compte${path}`,
             {
-                method: "PUT",
+                method: method,
 
                 headers: {
                     "Content-Type": "application/json",
                     "Authorization": `Bearer ${apiToken}`
                 },
 
-                body: JSON.stringify({
-                    mot_de_passe_actuel: motDePasseActuel,
-                    nouveau_mot_de_passe: nouveauMotDePasse
-                })
+                cache: "no-store",
+
+                body: JSON.stringify(payload)
             }
         );
     }
     catch (error)
     {
-        throw new Error("Serveur indisponible");
+        throw new Error(
+            "Serveur indisponible"
+        );
     }
 
-    let data = {};
+
+    let data;
+
 
     try
     {
@@ -2684,16 +2695,200 @@ async function updateAdminPassword(
     }
     catch (error)
     {
-        data = {};
-    }
-
-    if (!response.ok)
-    {
         throw new Error(
-            data.error ||
-            "Impossible de modifier le mot de passe."
+            "Réponse du serveur invalide"
         );
     }
 
+
+    if (!response.ok)
+    {
+        const error = new Error(
+            data.error ||
+            "Impossible de poursuivre cette opération."
+        );
+
+        error.status =
+            response.status;
+
+        throw error;
+    }
+
+
+    const expectedStatus =
+        method === "PUT" ? 202 : 200;
+
+
+    if (response.status !== expectedStatus)
+    {
+        throw new Error(
+            "Réponse inattendue du serveur."
+        );
+    }
+
+
+    if (
+        method === "PUT" &&
+        (
+            typeof data.challenge_token !== "string" ||
+            !data.challenge_token ||
+            !Number.isFinite(data.expires_in) ||
+            data.expires_in <= 0
+        )
+    )
+    {
+        throw new Error(
+            "Demande de confirmation invalide."
+        );
+    }
+
+
     return data;
+}
+
+
+/* ==========================================================
+   DEMANDE DE MODIFICATION DES INFORMATIONS PERSONNELLES
+========================================================== */
+
+async function updateAdminAccount(
+    nom,
+    prenom,
+    email,
+    motDePasseActuel
+)
+{
+    return await requestAdminAccountSecurity(
+        "",
+        "PUT",
+        {
+            nom: nom,
+
+            prenom: prenom,
+
+            email: email,
+
+            mot_de_passe_actuel:
+                motDePasseActuel
+        }
+    );
+}
+
+
+/* ==========================================================
+   CONFIRMATION DES INFORMATIONS PERSONNELLES
+========================================================== */
+
+async function confirmAdminAccount(
+    nom,
+    prenom,
+    email,
+    motDePasseActuel,
+    challengeToken,
+    code,
+    nouveauCode = null
+)
+{
+    const payload = {
+        nom: nom,
+
+        prenom: prenom,
+
+        email: email,
+
+        mot_de_passe_actuel:
+            motDePasseActuel,
+
+        challenge_token:
+            challengeToken,
+
+        code: code
+    };
+
+
+    if (nouveauCode !== null)
+    {
+        payload.nouveau_code =
+            nouveauCode;
+    }
+
+
+    const data =
+        await requestAdminAccountSecurity(
+            "/confirmation",
+            "POST",
+            payload
+        );
+
+
+    if (
+        currentUser &&
+        data.administrateur
+    )
+    {
+        currentUser.nom =
+            data.administrateur.nom;
+
+        currentUser.prenom =
+            data.administrateur.prenom;
+
+        currentUser.email =
+            data.administrateur.email;
+    }
+
+
+    return data;
+}
+
+
+/* ==========================================================
+   DEMANDE DE MODIFICATION DU MOT DE PASSE
+========================================================== */
+
+async function updateAdminPassword(
+    motDePasseActuel,
+    nouveauMotDePasse
+)
+{
+    return await requestAdminAccountSecurity(
+        "/mot-de-passe",
+        "PUT",
+        {
+            mot_de_passe_actuel:
+                motDePasseActuel,
+
+            nouveau_mot_de_passe:
+                nouveauMotDePasse
+        }
+    );
+}
+
+
+/* ==========================================================
+   CONFIRMATION DE LA MODIFICATION DU MOT DE PASSE
+========================================================== */
+
+async function confirmAdminPassword(
+    motDePasseActuel,
+    nouveauMotDePasse,
+    challengeToken,
+    code
+)
+{
+    return await requestAdminAccountSecurity(
+        "/mot-de-passe/confirmation",
+        "POST",
+        {
+            mot_de_passe_actuel:
+                motDePasseActuel,
+
+            nouveau_mot_de_passe:
+                nouveauMotDePasse,
+
+            challenge_token:
+                challengeToken,
+
+            code: code
+        }
+    );
 }

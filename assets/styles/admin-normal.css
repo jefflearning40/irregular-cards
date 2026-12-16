@@ -874,3 +874,488 @@
 
     width: min(300px, 100%);
 }
+/* ==========================================================
+   MON COMPTE — MODALE DE CONFIRMATION DE SÉCURITÉ
+========================================================== */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-security-modal
+{
+    position: fixed;
+    inset: 0;
+
+    width: min(520px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+
+    margin: auto;
+    padding: 28px;
+
+    overflow-y: auto;
+
+    border: 1px solid var(--admin-normal-border);
+    border-radius: 12px;
+
+    background: var(--admin-normal-surface);
+    color: var(--admin-normal-text);
+
+    font-family: Arial, Helvetica, sans-serif;
+
+    box-shadow: 0 4px 24px var(--admin-normal-card-shadow);
+    text-shadow: none;
+
+    box-sizing: border-box;
+}
+
+
+/* RESPECT DES ÉLÉMENTS MASQUÉS */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-security-modal:not([open]),
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-security-modal [hidden]
+{
+    display: none;
+}
+
+
+/* ARRIÈRE-PLAN */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-security-modal::backdrop
+{
+    background: var(--admin-modal-overlay);
+}
+
+
+/* CONTENU */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-security-content
+{
+    width: 100%;
+}
+
+
+/* TITRE */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-security-title
+{
+    margin: 0 0 20px;
+    padding-bottom: 16px;
+
+    border-bottom: 1px solid var(--admin-normal-border);
+
+    color: var(--admin-normal-text);
+
+    font-size: 22px;
+    font-weight: 700;
+}
+
+
+/* OPÉRATION EN COURS */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-security-operation
+{
+    margin: 0 0 12px;
+
+    color: var(--admin-normal-primary);
+
+    font-size: 16px;
+    font-weight: 700;
+}
+
+
+/* DESCRIPTION */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-security-description
+{
+    margin: 0 0 24px;
+
+    color: var(--admin-normal-text-secondary);
+
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+
+/* CHAMPS DE SAISIE DES CODES */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-security-code,
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-security-new-code
+{
+    min-height: 48px;
+
+    font-size: 22px;
+    font-weight: 600;
+
+    letter-spacing: 8px;
+    text-align: center;
+}
+
+
+/* DURÉE DE VALIDITÉ */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-security-information
+{
+    margin: 16px 0 8px;
+
+    color: var(--admin-normal-text-secondary);
+
+    font-size: 13px;
+    text-align: center;
+}
+
+
+/* COMPTE À REBOURS */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-security-countdown
+{
+    margin: 8px 0 16px;
+
+    color: var(--admin-normal-primary);
+
+    font-size: 24px;
+    font-weight: 700;
+
+    font-variant-numeric: tabular-nums;
+
+    text-align: center;
+}
+
+
+/* EXPIRATION DU CODE */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-security-countdown--expired
+{
+    color: var(--admin-normal-danger);
+}
+
+
+/* AVERTISSEMENT DE RECONNEXION */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-security-warning
+{
+    margin: 16px 0;
+    padding: 12px;
+
+    border: 1px solid var(--admin-normal-border);
+    border-left: 4px solid var(--admin-normal-primary);
+    border-radius: 6px;
+
+    background: var(--admin-normal-surface-hover);
+    color: var(--admin-normal-text);
+
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+
+/* MESSAGE DE CONFIRMATION */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-security-message
+{
+    margin: 16px 0;
+
+    color: var(--admin-normal-text);
+
+    font-size: 14px;
+    line-height: 1.5;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* MESSAGE VIDE */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-security-message:empty
+{
+    display: none;
+}
+
+
+/* MESSAGE D'ERREUR */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-security-message.admin-account-security-message--error
+{
+    padding: 12px;
+
+    border-radius: 6px;
+
+    background: var(--admin-normal-danger);
+    color: var(--color-white);
+}
+
+
+/* BOUTONS */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-security-modal .admin-account-actions
+{
+    justify-content: flex-end;
+
+    gap: 12px;
+    margin-top: 24px;
+}
+
+
+/* BOUTON ANNULER */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-security-cancel
+{
+    border-color: var(--admin-normal-border);
+
+    background: var(--admin-normal-surface);
+    color: var(--admin-normal-text);
+}
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-security-cancel:hover
+{
+    background: var(--admin-normal-surface-hover);
+    color: var(--admin-normal-text);
+}
+
+
+/* ==========================================================
+   MODALE DE SÉCURITÉ — RESPONSIVE
+========================================================== */
+
+@media (max-width: 768px), (max-height: 600px)
+{
+    #admin-screen[data-admin-mode="normal"]
+    .admin-account-security-modal
+    {
+        padding: 20px;
+    }
+
+    #admin-screen[data-admin-mode="normal"]
+    #admin-account-security-title
+    {
+        font-size: 18px;
+        margin-bottom: 16px;
+    }
+
+    #admin-screen[data-admin-mode="normal"]
+    #admin-account-security-description
+    {
+        margin-bottom: 16px;
+    }
+
+    #admin-screen[data-admin-mode="normal"]
+    .admin-account-security-modal .admin-account-field
+    {
+        margin-bottom: 14px;
+    }
+}
+/* ==========================================================
+   MODALE DE CONFIRMATION DE MODIFICATION DU COMPTE
+========================================================== */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-success-modal
+{
+    position: fixed;
+    inset: 0;
+
+    width: min(520px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+
+    margin: auto;
+    padding: 28px;
+
+    overflow-y: auto;
+    box-sizing: border-box;
+
+    border: 1px solid var(--admin-normal-border);
+    border-radius: 12px;
+
+    background: var(--admin-normal-surface);
+    color: var(--admin-normal-text);
+
+    font-family: Arial, Helvetica, sans-serif;
+    text-shadow: none;
+
+    box-shadow: 0 2px 8px var(--admin-normal-header-shadow);
+}
+
+
+/* FERMETURE DE LA MODALE */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-success-modal:not([open]),
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-success-modal [hidden]
+{
+    display: none;
+}
+
+
+/* ARRIÈRE-PLAN */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-success-modal::backdrop
+{
+    background: var(--admin-modal-overlay);
+}
+
+
+/* TITRE */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-success-title
+{
+    margin: 0 0 24px;
+    padding-bottom: 16px;
+
+    border-bottom: 1px solid var(--admin-normal-border);
+
+    color: var(--admin-normal-text);
+
+    font-size: 20px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+
+/* CONTENU */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-success-content
+{
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+
+/* ICÔNE DE CONFIRMATION */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-success-icon
+{
+    flex-shrink: 0;
+
+    width: 42px;
+    height: 42px;
+
+    color: var(--admin-normal-primary);
+}
+
+
+/* MESSAGE DE CONFIRMATION */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-success-message
+{
+    margin: 0;
+
+    color: var(--admin-normal-text);
+
+    font-size: 16px;
+    line-height: 1.6;
+}
+
+
+/* AVERTISSEMENT DE RECONNEXION */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-success-reconnect
+{
+    margin: 24px 0 0;
+    padding-top: 16px;
+
+    border-top: 1px solid var(--admin-normal-border);
+
+    color: var(--admin-normal-text-secondary);
+
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+
+/* NOTIFICATION PAR E-MAIL */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-success-notification
+{
+    margin: 20px 0 0;
+    padding: 12px 16px;
+
+    border-left: 3px solid var(--admin-normal-primary);
+    border-radius: 6px;
+
+    background: var(--admin-normal-surface-hover);
+    color: var(--admin-normal-text-secondary);
+
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+
+/* BOUTON DE VALIDATION */
+
+#admin-screen[data-admin-mode="normal"]
+.admin-account-success-modal .admin-account-actions
+{
+    justify-content: flex-end;
+    margin-top: 24px;
+}
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-success-button
+{
+    min-width: 100px;
+}
+
+
+/* RESPONSIVE */
+
+@media (max-width: 600px)
+{
+    #admin-screen[data-admin-mode="normal"]
+    .admin-account-success-modal
+    {
+        padding: 20px;
+    }
+
+    #admin-screen[data-admin-mode="normal"]
+    #admin-account-success-title
+    {
+        font-size: 18px;
+    }
+
+    #admin-screen[data-admin-mode="normal"]
+    .admin-account-success-icon
+    {
+        width: 34px;
+        height: 34px;
+    }
+
+    #admin-screen[data-admin-mode="normal"]
+    #admin-account-success-message
+    {
+        font-size: 14px;
+    }
+
+    #admin-screen[data-admin-mode="normal"]
+    #admin-account-success-button
+    {
+        width: 100%;
+    }
+}

@@ -4726,7 +4726,7 @@ document.addEventListener(
     true
 );
 /* ==========================================================
-   MON COMPTE — MODIFICATION DES INFORMATIONS PERSONNELLES
+   MON COMPTE — ÉLÉMENTS DES FORMULAIRES
 ========================================================== */
 
 const adminAccountEditButton =
@@ -4753,131 +4753,8 @@ const adminAccountCancelButton =
 const adminAccountEditMessage =
     document.getElementById("admin-account-edit-message");
 
-
-/* ==========================================================
-   OUVERTURE DU FORMULAIRE
-========================================================== */
-
-adminAccountEditButton.addEventListener(
-    "click",
-    () =>
-    {
-        adminAccountEditName.value =
-            document.getElementById("admin-account-name").textContent.trim();
-
-        adminAccountEditFirstname.value =
-            document.getElementById("admin-account-firstname").textContent.trim();
-
-        adminAccountEditEmail.value =
-            document.getElementById("admin-account-email").textContent.trim();
-
-        adminAccountEditPassword.value = "";
-
-        adminAccountEditMessage.textContent = "";
-
-        adminAccountEditForm.hidden = false;
-
-        adminAccountEditButton.hidden = true;
-
-        adminAccountEditName.focus();
-    }
-);
-
-
-/* ==========================================================
-   ANNULATION DE LA MODIFICATION
-========================================================== */
-
-adminAccountCancelButton.addEventListener(
-    "click",
-    () =>
-    {
-        adminAccountEditForm.reset();
-
-        adminAccountEditMessage.textContent = "";
-
-        adminAccountEditForm.hidden = true;
-
-        adminAccountEditButton.hidden = false;
-    }
-);
-
-/* ==========================================================
-   MON COMPTE — ENREGISTREMENT DES INFORMATIONS
-========================================================== */
-
-adminAccountEditForm.addEventListener(
-    "submit",
-    async (event) =>
-    {
-        event.preventDefault();
-
-        const nom =
-            adminAccountEditName.value.trim();
-
-        const prenom =
-            adminAccountEditFirstname.value.trim();
-
-        const email =
-            adminAccountEditEmail.value.trim();
-
-        const motDePasseActuel =
-            adminAccountEditPassword.value;
-
-        const saveButton =
-            document.getElementById(
-                "admin-account-save-button"
-            );
-
-        saveButton.disabled = true;
-
-        adminAccountEditMessage.textContent =
-            "Enregistrement en cours...";
-
-        try
-        {
-            const result = await updateAdminAccount(
-                nom,
-                prenom,
-                email,
-                motDePasseActuel
-            );
-
-            document.getElementById(
-                "admin-account-name"
-            ).textContent = result.administrateur.nom;
-
-            document.getElementById(
-                "admin-account-firstname"
-            ).textContent = result.administrateur.prenom;
-
-            document.getElementById(
-                "admin-account-email"
-            ).textContent = result.administrateur.email;
-
-            adminAccountEditPassword.value = "";
-
-            adminAccountEditForm.hidden = true;
-
-            adminAccountEditButton.hidden = false;
-
-            adminAccountEditMessage.textContent = "";
-        }
-        catch (error)
-        {
-            adminAccountEditMessage.textContent =
-                error.message;
-        }
-        finally
-        {
-            saveButton.disabled = false;
-        }
-    }
-);
-
-/* ==========================================================
-   MON COMPTE — MODIFICATION DU MOT DE PASSE
-========================================================== */
+const adminAccountSaveButton =
+    document.getElementById("admin-account-save-button");
 
 const adminAccountPasswordButton =
     document.getElementById("admin-account-password-button");
@@ -4905,8 +4782,440 @@ const adminPasswordMessage =
 
 
 /* ==========================================================
+   MODALE DE CONFIRMATION DE SÉCURITÉ
+========================================================== */
+
+const adminAccountSecurityModal =
+    document.getElementById("admin-account-security-modal");
+
+const adminAccountSecurityForm =
+    document.getElementById("admin-account-security-form");
+
+const adminAccountSecurityOperation =
+    document.getElementById("admin-account-security-operation");
+
+const adminAccountSecurityDescription =
+    document.getElementById("admin-account-security-description");
+
+const adminAccountSecurityCode =
+    document.getElementById("admin-account-security-code");
+
+const adminAccountSecurityNewCode =
+    document.getElementById("admin-account-security-new-code");
+
+const adminAccountSecurityNewCodeField =
+    document.getElementById("admin-account-security-new-code-field");
+
+const adminAccountSecurityCountdown =
+    document.getElementById("admin-account-security-countdown");
+
+const adminAccountSecurityWarning =
+    document.getElementById("admin-account-security-warning");
+
+const adminAccountSecurityMessage =
+    document.getElementById("admin-account-security-message");
+
+const adminAccountSecurityCancel =
+    document.getElementById("admin-account-security-cancel");
+
+const adminAccountSecurityConfirm =
+    document.getElementById("admin-account-security-confirm");
+
+
+/* ==========================================================
+   ÉTAT TEMPORAIRE DE LA CONFIRMATION
+========================================================== */
+
+let adminAccountSecurityPending = null;
+
+let adminAccountSecurityTimer = null;
+
+let adminAccountSecurityExpiration = 0;
+
+let adminAccountSecurityBusy = false;
+
+
+/* ==========================================================
+   MESSAGES DE LA MODALE
+========================================================== */
+
+function setAdminAccountSecurityMessage(
+    message,
+    isError = false
+)
+{
+    adminAccountSecurityMessage.textContent =
+        message;
+
+    adminAccountSecurityMessage.classList.toggle(
+        "admin-account-security-message--error",
+        isError
+    );
+}
+
+
+/* ==========================================================
+   EFFACEMENT DES DONNÉES SENSIBLES
+========================================================== */
+
+function clearAdminAccountSecurity()
+{
+    clearInterval(adminAccountSecurityTimer);
+
+    adminAccountSecurityTimer = null;
+
+    adminAccountSecurityPending = null;
+
+    adminAccountSecurityExpiration = 0;
+
+    adminAccountSecurityBusy = false;
+
+    adminAccountSecurityForm.reset();
+
+    adminAccountSecurityNewCodeField.hidden = true;
+
+    adminAccountSecurityNewCode.disabled = true;
+
+    adminAccountSecurityNewCode.required = false;
+
+    adminAccountSecurityWarning.hidden = true;
+
+    adminAccountSecurityCountdown.textContent = "";
+
+    adminAccountSecurityCountdown.classList.remove(
+        "admin-account-security-countdown--expired"
+    );
+
+    adminAccountSecurityConfirm.disabled = true;
+
+    adminAccountSecurityCancel.disabled = false;
+
+    adminAccountSecurityCode.disabled = false;
+
+    setAdminAccountSecurityMessage("");
+
+    adminAccountEditPassword.value = "";
+
+    adminPasswordCurrent.value = "";
+
+    adminPasswordNew.value = "";
+
+    adminPasswordConfirm.value = "";
+
+    resetAdminPasswordVisibility();
+}
+
+
+/* ==========================================================
+   VALIDATION DES CODES DE CONFIRMATION
+========================================================== */
+
+function updateAdminAccountSecurityConfirm()
+{
+    const pending =
+        adminAccountSecurityPending;
+
+    const codeValid =
+        /^[0-9]{6}$/.test(
+            adminAccountSecurityCode.value
+        );
+
+    const newCodeValid =
+        pending &&
+        (
+            !pending.requiresNewCode ||
+            /^[0-9]{6}$/.test(
+                adminAccountSecurityNewCode.value
+            )
+        );
+
+    adminAccountSecurityConfirm.disabled =
+        !pending ||
+        adminAccountSecurityBusy ||
+        Date.now() >= adminAccountSecurityExpiration ||
+        !codeValid ||
+        !newCodeValid;
+}
+
+
+/* ==========================================================
+   COMPTE À REBOURS
+========================================================== */
+
+function updateAdminAccountSecurityCountdown()
+{
+    const remaining = Math.max(
+        0,
+        Math.ceil(
+            (
+                adminAccountSecurityExpiration -
+                Date.now()
+            ) / 1000
+        )
+    );
+
+    const minutes =
+        Math.floor(remaining / 60);
+
+    const seconds =
+        remaining % 60;
+
+    adminAccountSecurityCountdown.textContent =
+        `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
+    if (remaining === 0)
+    {
+        clearInterval(adminAccountSecurityTimer);
+
+        adminAccountSecurityTimer = null;
+
+        adminAccountSecurityCountdown.classList.add(
+            "admin-account-security-countdown--expired"
+        );
+
+        adminAccountSecurityConfirm.disabled = true;
+
+        if (!adminAccountSecurityBusy)
+        {
+            adminAccountSecurityPending = null;
+
+            adminAccountSecurityCode.value = "";
+
+            adminAccountSecurityNewCode.value = "";
+
+            adminAccountSecurityCode.disabled = true;
+
+            adminAccountSecurityNewCode.disabled = true;
+
+            setAdminAccountSecurityMessage(
+                "Les codes ont expiré. Annulez puis recommencez votre demande.",
+                true
+            );
+        }
+
+        return;
+    }
+
+    updateAdminAccountSecurityConfirm();
+}
+
+
+/* ==========================================================
+   OUVERTURE DE LA MODALE
+========================================================== */
+
+function openAdminAccountSecurityModal(
+    operation,
+    payload,
+    result,
+    sessionToken
+)
+{
+    clearAdminAccountSecurity();
+
+    const requiresNewCode =
+        operation === "account" &&
+        result.nouvelle_adresse_a_verifier === true;
+
+    const requiresReconnect =
+        operation === "password" ||
+        requiresNewCode;
+
+    adminAccountSecurityPending = {
+        operation: operation,
+
+        payload: payload,
+
+        challengeToken:
+            result.challenge_token,
+
+        requiresNewCode:
+            requiresNewCode,
+
+        requiresReconnect:
+            requiresReconnect,
+
+        sessionToken:
+            sessionToken
+    };
+
+    adminAccountSecurityExpiration =
+        Date.now() + result.expires_in * 1000;
+
+
+    if (operation === "password")
+    {
+        adminAccountSecurityOperation.textContent =
+            "Modification du mot de passe";
+    }
+    else if (requiresNewCode)
+    {
+        adminAccountSecurityOperation.textContent =
+            "Modification de l'adresse e-mail";
+    }
+    else
+    {
+        adminAccountSecurityOperation.textContent =
+            "Modification des informations personnelles";
+    }
+
+
+    adminAccountSecurityDescription.textContent =
+        requiresNewCode
+            ? "Saisissez les deux codes reçus sur votre adresse actuelle et votre nouvelle adresse e-mail."
+            : "Saisissez le code de confirmation reçu sur votre adresse e-mail actuelle.";
+
+
+    adminAccountSecurityNewCodeField.hidden =
+        !requiresNewCode;
+
+    adminAccountSecurityNewCode.disabled =
+        !requiresNewCode;
+
+    adminAccountSecurityNewCode.required =
+        requiresNewCode;
+
+    adminAccountSecurityWarning.hidden =
+        !requiresReconnect;
+
+
+    adminAccountSecurityModal.showModal();
+
+    updateAdminAccountSecurityCountdown();
+
+    adminAccountSecurityTimer = setInterval(
+        updateAdminAccountSecurityCountdown,
+        1000
+    );
+
+    adminAccountSecurityCode.focus();
+}
+
+
+/* ==========================================================
+   FERMETURE ET ANNULATION
+========================================================== */
+
+function closeAdminAccountSecurityModal()
+{
+    if (adminAccountSecurityBusy)
+    {
+        return;
+    }
+
+    clearAdminAccountSecurity();
+
+    if (adminAccountSecurityModal.open)
+    {
+        adminAccountSecurityModal.close();
+    }
+}
+
+
+adminAccountSecurityCancel.addEventListener(
+    "click",
+    closeAdminAccountSecurityModal
+);
+
+
+adminAccountSecurityModal.addEventListener(
+    "cancel",
+    (event) =>
+    {
+        event.preventDefault();
+
+        closeAdminAccountSecurityModal();
+    }
+);
+
+
+adminAccountSecurityModal.addEventListener(
+    "close",
+    () =>
+    {
+        if (!adminAccountSecurityModal.open)
+        {
+            clearAdminAccountSecurity();
+        }
+    }
+);
+
+
+/* ==========================================================
+   SAISIE NUMÉRIQUE DES CODES
+========================================================== */
+
+[
+    adminAccountSecurityCode,
+    adminAccountSecurityNewCode
+].forEach((input) =>
+{
+    input.addEventListener(
+        "input",
+        () =>
+        {
+            input.value = input.value
+                .replace(/[^0-9]/g, "")
+                .slice(0, 6);
+
+            updateAdminAccountSecurityConfirm();
+        }
+    );
+});
+
+
+/* ==========================================================
    AFFICHER / MASQUER LES MOTS DE PASSE
 ========================================================== */
+
+function updateAdminPasswordVisibility(
+    button,
+    visible
+)
+{
+    const input = document.getElementById(
+        button.dataset.passwordTarget
+    );
+
+    if (!input)
+    {
+        return;
+    }
+
+    input.type =
+        visible ? "text" : "password";
+
+    button.setAttribute(
+        "aria-pressed",
+        String(visible)
+    );
+
+    button.setAttribute(
+        "aria-label",
+        visible
+            ? "Masquer le mot de passe"
+            : "Afficher le mot de passe"
+    );
+
+    const svg =
+        button.querySelector("svg");
+
+    if (svg)
+    {
+        svg.innerHTML = visible
+            ? `
+                <path d="M3 3l18 18"/>
+                <path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a15 15 0 0 1-3.1 3.8"/>
+                <path d="M6.2 6.2C3.5 8.1 2 12 2 12s3.5 7 10 7a10.6 10.6 0 0 0 4.1-.8"/>
+                <path d="M10 10a3 3 0 0 0 4 4"/>
+              `
+            : `
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/>
+                <circle cx="12" cy="12" r="3"/>
+              `;
+    }
+}
+
 
 function resetAdminPasswordVisibility()
 {
@@ -4914,25 +5223,9 @@ function resetAdminPasswordVisibility()
         ".admin-password-toggle"
     ).forEach((button) =>
     {
-        const input = document.getElementById(
-            button.dataset.passwordTarget
-        );
-
-        if (!input)
-        {
-            return;
-        }
-
-        input.type = "password";
-
-        button.setAttribute(
-            "aria-pressed",
-            "false"
-        );
-
-        button.setAttribute(
-            "aria-label",
-            "Afficher le mot de passe"
+        updateAdminPasswordVisibility(
+            button,
+            false
         );
     });
 }
@@ -4942,58 +5235,178 @@ document.querySelectorAll(
     ".admin-password-toggle"
 ).forEach((button) =>
 {
-    button.addEventListener("click", () =>
-    {
-        const input = document.getElementById(
-            button.dataset.passwordTarget
-        );
-
-        if (!input)
+    button.addEventListener(
+        "click",
+        () =>
         {
-            return;
+            const input = document.getElementById(
+                button.dataset.passwordTarget
+            );
+
+            if (input)
+            {
+                updateAdminPasswordVisibility(
+                    button,
+                    input.type === "password"
+                );
+            }
         }
-
-        const visible =
-            input.type === "password";
-
-        input.type = visible
-            ? "text"
-            : "password";
-
-        button.setAttribute(
-            "aria-pressed",
-            String(visible)
-        );
-
-        button.setAttribute(
-            "aria-label",
-            visible
-                ? "Masquer le mot de passe"
-                : "Afficher le mot de passe"
-        );
-
-        const svg = button.querySelector("svg");
-
-        if (svg)
-        {
-            svg.innerHTML = visible
-                ? `
-                    <path d="M3 3l18 18"/>
-                    <path d="M10.6 5.1A10.7 10.7 0 0 1 12 5c6.5 0 10 7 10 7a15 15 0 0 1-3.1 3.8"/>
-                    <path d="M6.2 6.2C3.5 8.1 2 12 2 12s3.5 7 10 7a10.6 10.6 0 0 0 4.1-.8"/>
-                    <path d="M10 10a3 3 0 0 0 4 4"/>
-                  `
-                : `
-                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/>
-                    <circle cx="12" cy="12" r="3"/>
-                  `;
-        }
-    });
+    );
 });
 
 
 /* ==========================================================
-   OUVERTURE DU FORMULAIRE
+   OUVERTURE DU FORMULAIRE DES INFORMATIONS PERSONNELLES
+========================================================== */
+
+adminAccountEditButton.addEventListener(
+    "click",
+    () =>
+    {
+        adminAccountEditName.value =
+            document.getElementById(
+                "admin-account-name"
+            ).textContent.trim();
+
+        adminAccountEditFirstname.value =
+            document.getElementById(
+                "admin-account-firstname"
+            ).textContent.trim();
+
+        adminAccountEditEmail.value =
+            document.getElementById(
+                "admin-account-email"
+            ).textContent.trim();
+
+        adminAccountEditPassword.value = "";
+
+        adminAccountEditMessage.textContent = "";
+
+        resetAdminPasswordVisibility();
+
+        adminAccountEditForm.hidden = false;
+
+        adminAccountEditButton.hidden = true;
+
+        adminAccountEditName.focus();
+    }
+);
+
+
+/* ==========================================================
+   ANNULATION DES INFORMATIONS PERSONNELLES
+========================================================== */
+
+adminAccountCancelButton.addEventListener(
+    "click",
+    () =>
+    {
+        adminAccountEditForm.reset();
+
+        resetAdminPasswordVisibility();
+
+        adminAccountEditMessage.textContent = "";
+
+        adminAccountEditForm.hidden = true;
+
+        adminAccountEditButton.hidden = false;
+    }
+);
+
+
+/* ==========================================================
+   DEMANDE DE MODIFICATION DES INFORMATIONS PERSONNELLES
+========================================================== */
+
+adminAccountEditForm.addEventListener(
+    "submit",
+    async (event) =>
+    {
+        event.preventDefault();
+
+        if (adminAccountSecurityBusy)
+        {
+            return;
+        }
+
+        const payload = {
+            nom:
+                adminAccountEditName.value.trim(),
+
+            prenom:
+                adminAccountEditFirstname.value.trim(),
+
+            email:
+                adminAccountEditEmail.value.trim(),
+
+            motDePasseActuel:
+                adminAccountEditPassword.value
+        };
+
+        const sessionToken = apiToken;
+
+        adminAccountSecurityBusy = true;
+
+        adminAccountSaveButton.disabled = true;
+
+        adminAccountCancelButton.disabled = true;
+
+        adminPasswordSaveButton.disabled = true;
+
+        adminAccountEditMessage.textContent =
+            "Envoi du code de confirmation...";
+
+        try
+        {
+            const result = await updateAdminAccount(
+                payload.nom,
+                payload.prenom,
+                payload.email,
+                payload.motDePasseActuel
+            );
+
+            if (
+                apiToken !== sessionToken ||
+                currentRole !== "administrateur"
+            )
+            {
+                return;
+            }
+
+            adminAccountEditMessage.textContent = "";
+
+            openAdminAccountSecurityModal(
+                "account",
+                payload,
+                result,
+                sessionToken
+            );
+        }
+        catch (error)
+        {
+            adminAccountEditMessage.textContent =
+                error.message;
+        }
+        finally
+        {
+            adminAccountEditPassword.value = "";
+
+            resetAdminPasswordVisibility();
+
+            adminAccountSecurityBusy = false;
+
+            adminAccountSaveButton.disabled = false;
+
+            adminAccountCancelButton.disabled = false;
+
+            adminPasswordSaveButton.disabled = false;
+        }
+    }
+);
+
+
+/* ==========================================================
+   OUVERTURE DU FORMULAIRE DU MOT DE PASSE
 ========================================================== */
 
 adminAccountPasswordButton.addEventListener(
@@ -5016,7 +5429,7 @@ adminAccountPasswordButton.addEventListener(
 
 
 /* ==========================================================
-   ANNULATION
+   ANNULATION DU MOT DE PASSE
 ========================================================== */
 
 adminPasswordCancelButton.addEventListener(
@@ -5036,9 +5449,8 @@ adminPasswordCancelButton.addEventListener(
 );
 
 
-
 /* ==========================================================
-   ENREGISTREMENT DU NOUVEAU MOT DE PASSE
+   DEMANDE DE MODIFICATION DU MOT DE PASSE
 ========================================================== */
 
 adminAccountPasswordForm.addEventListener(
@@ -5046,6 +5458,11 @@ adminAccountPasswordForm.addEventListener(
     async (event) =>
     {
         event.preventDefault();
+
+        if (adminAccountSecurityBusy)
+        {
+            return;
+        }
 
         const motDePasseActuel =
             adminPasswordCurrent.value;
@@ -5056,9 +5473,6 @@ adminAccountPasswordForm.addEventListener(
         const confirmation =
             adminPasswordConfirm.value;
 
-        /* ==================================================
-           VERIFICATION DE LA CONFIRMATION
-        ================================================== */
 
         if (nouveauMotDePasse !== confirmation)
         {
@@ -5068,88 +5482,75 @@ adminAccountPasswordForm.addEventListener(
             return;
         }
 
-        /* ==================================================
-           VALIDATION DU NOUVEAU MOT DE PASSE
-        ================================================== */
 
         if (
             nouveauMotDePasse.length < 8 ||
-            nouveauMotDePasse.length > 72 ||
+            new TextEncoder().encode(nouveauMotDePasse).length > 72 ||
             !/\p{L}/u.test(nouveauMotDePasse) ||
             !/\d/.test(nouveauMotDePasse)
         )
         {
             adminPasswordMessage.textContent =
-                "Le mot de passe doit contenir entre 8 et 72 caractères, au moins une lettre et un chiffre.";
+                "Le mot de passe doit contenir au moins 8 caractères, une lettre et un chiffre, sans dépasser 72 octets.";
 
             return;
         }
 
-        /* ==================================================
-           ENREGISTREMENT
-        ================================================== */
+
+        if (motDePasseActuel === nouveauMotDePasse)
+        {
+            adminPasswordMessage.textContent =
+                "Le nouveau mot de passe doit être différent du mot de passe actuel.";
+
+            return;
+        }
+
+
+        const payload = {
+            motDePasseActuel:
+                motDePasseActuel,
+
+            nouveauMotDePasse:
+                nouveauMotDePasse
+        };
+
+        const sessionToken = apiToken;
+
+        adminAccountSecurityBusy = true;
 
         adminPasswordSaveButton.disabled = true;
 
+        adminPasswordCancelButton.disabled = true;
+
+        adminAccountSaveButton.disabled = true;
+
         adminPasswordMessage.textContent =
-            "Enregistrement en cours...";
+            "Envoi du code de confirmation...";
+
 
         try
         {
-            await updateAdminPassword(
-                motDePasseActuel,
-                nouveauMotDePasse
+            const result = await updateAdminPassword(
+                payload.motDePasseActuel,
+                payload.nouveauMotDePasse
             );
 
-            /* ==============================================
-               REINITIALISATION DU FORMULAIRE
-            ============================================== */
-
-            adminAccountPasswordForm.reset();
-
-            resetAdminPasswordVisibility();
+            if (
+                apiToken !== sessionToken ||
+                currentRole !== "administrateur"
+            )
+            {
+                return;
+            }
 
             adminPasswordMessage.textContent = "";
 
-            adminAccountPasswordForm.hidden = true;
-
-            adminAccountPasswordButton.hidden = false;
-
-            /* ==============================================
-               MESSAGE DE CONFIRMATION VISIBLE
-            ============================================== */
-
-            let successMessage =
-                document.getElementById(
-                    "admin-password-success-message"
-                );
-
-            if (!successMessage)
-            {
-                successMessage =
-                    document.createElement("p");
-
-                successMessage.id =
-                    "admin-password-success-message";
-
-                successMessage.setAttribute(
-                    "role",
-                    "status"
-                );
-
-                successMessage.setAttribute(
-                    "aria-live",
-                    "polite"
-                );
-
-                adminAccountPasswordButton.insertAdjacentElement(
-                    "afterend",
-                    successMessage
-                );
-            }
-
-            successMessage.textContent =
-                "Mot de passe modifié avec succès.";
+            openAdminAccountSecurityModal(
+                "password",
+                payload,
+                result,
+                sessionToken
+            );
         }
         catch (error)
         {
@@ -5158,29 +5559,399 @@ adminAccountPasswordForm.addEventListener(
         }
         finally
         {
+            adminAccountPasswordForm.reset();
+
+            resetAdminPasswordVisibility();
+
+            adminAccountSecurityBusy = false;
+
             adminPasswordSaveButton.disabled = false;
+
+            adminPasswordCancelButton.disabled = false;
+
+            adminAccountSaveButton.disabled = false;
+        }
+    }
+);
+
+/* ==========================================================
+   MODALE DE CONFIRMATION DE MODIFICATION DU COMPTE
+========================================================== */
+
+const adminAccountSuccessModal =
+    document.getElementById("admin-account-success-modal");
+
+const adminAccountSuccessMessage =
+    document.getElementById("admin-account-success-message");
+
+const adminAccountSuccessNotification =
+    document.getElementById("admin-account-success-notification");
+
+const adminAccountSuccessReconnect =
+    document.getElementById("admin-account-success-reconnect");
+
+const adminAccountSuccessButton =
+    document.getElementById("admin-account-success-button");
+
+
+let adminAccountSuccessRequiresReconnect = false;
+
+
+/* ==========================================================
+   OUVERTURE DE LA MODALE DE RÉUSSITE
+========================================================== */
+
+function openAdminAccountSuccessModal(
+    message,
+    requiresReconnect,
+    notificationEmail
+)
+{
+    adminAccountSuccessRequiresReconnect =
+        requiresReconnect;
+
+    adminAccountSuccessMessage.textContent =
+        message;
+
+    adminAccountSuccessReconnect.hidden =
+        !requiresReconnect;
+
+    adminAccountSuccessNotification.hidden =
+        notificationEmail !== false;
+
+    adminAccountSuccessNotification.textContent =
+        notificationEmail === false
+            ? "La modification a été enregistrée, mais la notification par e-mail n'a pas pu être envoyée."
+            : "";
+
+    adminAccountSuccessButton.textContent =
+        requiresReconnect
+            ? "SE RECONNECTER"
+            : "OK";
+
+    adminAccountSuccessModal.showModal();
+
+    adminAccountSuccessButton.focus();
+}
+
+
+/* ==========================================================
+   VALIDATION DE LA MODALE DE RÉUSSITE
+========================================================== */
+
+function closeAdminAccountSuccessModal()
+{
+    const requiresReconnect =
+        adminAccountSuccessRequiresReconnect;
+
+    adminAccountSuccessRequiresReconnect = false;
+
+    adminAccountSuccessModal.close();
+
+    if (requiresReconnect)
+    {
+        document.getElementById(
+            "admin-logout-button"
+        ).click();
+    }
+}
+
+
+adminAccountSuccessButton.addEventListener(
+    "click",
+    closeAdminAccountSuccessModal
+);
+
+
+/* ==========================================================
+   GESTION DE LA TOUCHE ÉCHAP
+========================================================== */
+
+adminAccountSuccessModal.addEventListener(
+    "cancel",
+    (event) =>
+    {
+        event.preventDefault();
+
+        closeAdminAccountSuccessModal();
+    }
+);
+
+/* ==========================================================
+   CONFIRMATION DE L'OPÉRATION DE SÉCURITÉ
+========================================================== */
+
+adminAccountSecurityForm.addEventListener(
+    "submit",
+    async (event) =>
+    {
+        event.preventDefault();
+
+        updateAdminAccountSecurityConfirm();
+
+        if (adminAccountSecurityConfirm.disabled)
+        {
+            return;
+        }
+
+        const pending =
+            adminAccountSecurityPending;
+
+
+        if (
+            apiToken !== pending.sessionToken ||
+            currentRole !== "administrateur"
+        )
+        {
+            closeAdminAccountSecurityModal();
+
+            return;
+        }
+
+
+        const code =
+            adminAccountSecurityCode.value;
+
+        const nouveauCode =
+            pending.requiresNewCode
+                ? adminAccountSecurityNewCode.value
+                : null;
+
+
+        adminAccountSecurityBusy = true;
+
+        adminAccountSecurityConfirm.disabled = true;
+
+        adminAccountSecurityCancel.disabled = true;
+
+        adminAccountSecurityCode.disabled = true;
+
+        adminAccountSecurityNewCode.disabled = true;
+
+        setAdminAccountSecurityMessage(
+            "Vérification en cours..."
+        );
+
+
+        try
+        {
+            let result;
+
+
+            if (pending.operation === "account")
+            {
+                result = await confirmAdminAccount(
+                    pending.payload.nom,
+                    pending.payload.prenom,
+                    pending.payload.email,
+                    pending.payload.motDePasseActuel,
+                    pending.challengeToken,
+                    code,
+                    nouveauCode
+                );
+            }
+            else
+            {
+                result = await confirmAdminPassword(
+                    pending.payload.motDePasseActuel,
+                    pending.payload.nouveauMotDePasse,
+                    pending.challengeToken,
+                    code
+                );
+            }
+
+
+            if (
+                apiToken !== pending.sessionToken ||
+                currentRole !== "administrateur"
+            )
+            {
+                return;
+            }
+
+
+            if (
+                pending.operation === "account" &&
+                result.administrateur
+            )
+            {
+                document.getElementById(
+                    "admin-account-name"
+                ).textContent =
+                    result.administrateur.nom;
+
+                document.getElementById(
+                    "admin-account-firstname"
+                ).textContent =
+                    result.administrateur.prenom;
+
+                document.getElementById(
+                    "admin-account-email"
+                ).textContent =
+                    result.administrateur.email;
+            }
+
+
+            adminAccountEditForm.reset();
+
+            adminAccountEditForm.hidden = true;
+
+            adminAccountEditButton.hidden = false;
+
+            adminAccountEditMessage.textContent = "";
+
+
+            adminAccountPasswordForm.reset();
+
+            adminAccountPasswordForm.hidden = true;
+
+            adminAccountPasswordButton.hidden = false;
+
+            adminPasswordMessage.textContent = "";
+
+
+                       const requiresReconnect =
+                pending.requiresReconnect;
+
+            let message;
+
+            if (pending.operation === "password")
+            {
+                message =
+                    "Votre mot de passe a été modifié avec succès.";
+            }
+            else if (pending.requiresNewCode)
+            {
+                message =
+                    "Votre adresse e-mail a été modifiée avec succès.";
+            }
+            else
+            {
+                message =
+                    "Vos informations personnelles ont été modifiées avec succès.";
+            }
+
+            adminAccountSecurityBusy = false;
+
+            closeAdminAccountSecurityModal();
+
+            openAdminAccountSuccessModal(
+                message,
+                requiresReconnect,
+                result.notification_email
+            );
+        }
+        catch (error)
+        {
+            setAdminAccountSecurityMessage(
+                error.message,
+                true
+            );
+
+            adminAccountSecurityCode.value = "";
+
+            adminAccountSecurityNewCode.value = "";
+
+
+            if (
+                error.status === 403 ||
+                error.status === 429 ||
+                error.message ===
+                    "Session révoquée. Veuillez vous reconnecter." ||
+                error.message ===
+                    "Session administrateur invalide"
+            )
+            {
+                clearInterval(
+                    adminAccountSecurityTimer
+                );
+
+                adminAccountSecurityTimer = null;
+
+                adminAccountSecurityPending = null;
+            }
+
+
+            if (
+                error.message ===
+                    "Session révoquée. Veuillez vous reconnecter." ||
+                error.message ===
+                    "Session administrateur invalide"
+            )
+            {
+                adminAccountSecurityBusy = false;
+
+                closeAdminAccountSecurityModal();
+
+                document.getElementById(
+                    "admin-logout-button"
+                ).click();
+
+                window.alert(error.message);
+            }
+        }
+        finally
+        {
+            adminAccountSecurityBusy = false;
+
+            adminAccountSecurityCancel.disabled = false;
+
+            const active =
+                adminAccountSecurityPending;
+
+            adminAccountSecurityCode.disabled =
+                !active;
+
+            adminAccountSecurityNewCode.disabled =
+                !active ||
+                !active.requiresNewCode;
+
+
+            if (active)
+            {
+                updateAdminAccountSecurityCountdown();
+
+                if (adminAccountSecurityPending)
+                {
+                    adminAccountSecurityCode.focus();
+                }
+            }
+
+            updateAdminAccountSecurityConfirm();
         }
     }
 );
 
 
 /* ==========================================================
-   SUPPRESSION DU MESSAGE A LA PROCHAINE OUVERTURE
+   NETTOYAGE LORS DE LA DÉCONNEXION
 ========================================================== */
 
-adminAccountPasswordButton.addEventListener(
+document.getElementById(
+    "admin-logout-button"
+).addEventListener(
     "click",
     () =>
     {
-        const successMessage =
-            document.getElementById(
-                "admin-password-success-message"
-            );
+        adminAccountSecurityBusy = false;
 
-        if (successMessage)
-        {
-            successMessage.remove();
-        }
+        closeAdminAccountSecurityModal();
+
+        adminAccountEditForm.reset();
+
+        adminAccountEditForm.hidden = true;
+
+        adminAccountEditButton.hidden = false;
+
+        adminAccountEditMessage.textContent = "";
+
+        adminAccountPasswordForm.reset();
+
+        adminAccountPasswordForm.hidden = true;
+
+        adminAccountPasswordButton.hidden = false;
+
+        adminPasswordMessage.textContent = "";
     }
 );
 /* ==========================================================
