@@ -138,18 +138,36 @@ function compareHashes(actual, expected)
    JWT DE SESSION COMPLÈTE
 ========================================================== */
 
-function createAccessToken(id, role)
+function createAccessToken(id, role, versionSession)
 {
-    return jwt.sign(
+    const payload = {
+        id: Number(id),
+        role,
+        token_type: "access"
+    };
+
+    if (role === "administrateur")
+    {
+        if (
+            !Number.isInteger(versionSession) ||
+            versionSession < 0
+        )
         {
-            id: Number(id),
-            role,
-            token_type: "access"
-        },
+            throw new Error(
+                "Version de session administrateur invalide."
+            );
+        }
+
+        payload.version_session = versionSession;
+    }
+
+    return jwt.sign(
+        payload,
         process.env.JWT_SECRET,
         {
             algorithm: "HS256",
-            expiresIn: "2h"
+            expiresIn: "2h",
+            jwtid: crypto.randomUUID()
         }
     );
 }
@@ -161,16 +179,34 @@ function createAccessToken(id, role)
 function createChallengeToken(
     challengeId,
     userId,
-    userType
+    userType,
+    versionSession
 )
 {
-    return jwt.sign(
+    const payload = {
+        cid: Number(challengeId),
+        uid: Number(userId),
+        utilisateur_type: userType,
+        token_type: "2fa_challenge"
+    };
+
+    if (userType === "administrateur")
+    {
+        if (
+            !Number.isInteger(versionSession) ||
+            versionSession < 0
+        )
         {
-            cid: Number(challengeId),
-            uid: Number(userId),
-            utilisateur_type: userType,
-            token_type: "2fa_challenge"
-        },
+            throw new Error(
+                "Version de session administrateur invalide."
+            );
+        }
+
+        payload.version_session = versionSession;
+    }
+
+    return jwt.sign(
+        payload,
         challengeKey(),
         {
             algorithm: "HS256",
@@ -178,6 +214,7 @@ function createChallengeToken(
         }
     );
 }
+
 
 function readChallengeToken(token)
 {
@@ -201,6 +238,19 @@ function readChallengeToken(token)
     )
     {
         throw new Error("Défi 2FA invalide.");
+    }
+
+    if (
+        decoded.utilisateur_type === "administrateur" &&
+        (
+            !Number.isInteger(decoded.version_session) ||
+            decoded.version_session < 0
+        )
+    )
+    {
+        throw new Error(
+            "Version de session du défi 2FA invalide."
+        );
     }
 
     return decoded;
@@ -227,8 +277,13 @@ async function findUser(userType, userId)
         return null;
     }
 
+    const columns =
+        userType === "administrateur"
+            ? "id, nom, prenom, email, version_session"
+            : "id, nom, prenom, email";
+
     const users = await query(
-        `SELECT id, nom, prenom, email
+        `SELECT ${columns}
          FROM ${userType}
          WHERE id = ?
          LIMIT 1`,
@@ -237,7 +292,6 @@ async function findUser(userType, userId)
 
     return users[0] || null;
 }
-
 /* ==========================================================
    CONFIGURATION 2FA
 ========================================================== */
@@ -264,7 +318,8 @@ async function issueChallenge(
     userType,
     userId,
     method,
-    emailCode = null
+    emailCode = null,
+    versionSession = null
 )
 {
     if (
@@ -338,12 +393,13 @@ async function issueChallenge(
         ]
     );
 
-    return {
+        return {
         id: challengeId,
         token: createChallengeToken(
             challengeId,
             userId,
-            userType
+            userType,
+            versionSession
         )
     };
 }
@@ -355,6 +411,29 @@ async function issueChallenge(
 async function getChallenge(token)
 {
     const decoded = readChallengeToken(token);
+
+    if (decoded.utilisateur_type === "administrateur")
+    {
+        const admin = await findUser(
+            decoded.utilisateur_type,
+            decoded.uid
+        );
+
+        if (
+            !admin ||
+            decoded.version_session !==
+                Number(admin.version_session)
+        )
+        {
+            const error = new Error(
+                "Défi 2FA révoqué. Veuillez vous reconnecter."
+            );
+
+            error.status = 401;
+
+            throw error;
+        }
+    }
 
     const rows = await query(
         `SELECT *
@@ -523,16 +602,31 @@ async function finishLogin(response, decoded)
         });
     }
 
+    if (
+        decoded.utilisateur_type === "administrateur" &&
+        (
+            !Number.isInteger(decoded.version_session) ||
+            decoded.version_session !==
+                Number(user.version_session)
+        )
+    )
+    {
+        return response.status(401).json({
+            error:
+                "Session révoquée. Veuillez vous reconnecter."
+        });
+    }
+
     return response.json({
         token: createAccessToken(
             user.id,
-            decoded.utilisateur_type
+            decoded.utilisateur_type,
+            decoded.version_session
         ),
         role: decoded.utilisateur_type,
         utilisateur: publicUser(user)
     });
 }
-
 /* ==========================================================
    DÉMARRAGE 2FA APRÈS MOT DE PASSE
 ========================================================== */
@@ -543,6 +637,11 @@ async function beginTwoFactor(
     userType
 )
 {
+    const versionSession =
+        userType === "administrateur"
+            ? user.version_session
+            : null;
+
     const configuration = await getConfiguration(
         userType,
         user.id
@@ -556,7 +655,9 @@ async function beginTwoFactor(
         const challenge = await issueChallenge(
             userType,
             user.id,
-            "configuration"
+            "configuration",
+            null,
+            versionSession
         );
 
         return response.json({
@@ -575,7 +676,9 @@ async function beginTwoFactor(
         const challenge = await issueChallenge(
             userType,
             user.id,
-            "totp"
+            "totp",
+            null,
+            versionSession
         );
 
         return response.json({
@@ -594,7 +697,8 @@ async function beginTwoFactor(
             userType,
             user.id,
             "email",
-            code
+            code,
+            versionSession
         );
 
         try

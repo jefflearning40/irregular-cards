@@ -1,12 +1,12 @@
 # Irregular Cards — Registre d’audit
 
-**Date de mise à jour :** 14 décembre 2026  
+**Date de mise à jour :** 16 décembre 2026  
 **Statut :** registre des validations acquises  
 **Environnement :** local, Windows, Node.js / Express, MySQL, Thunder Client.
 
 ## 1. Objet et périmètre
 
-Ce registre conserve les résultats des vérifications effectuées pendant le développement. Il ne constitue pas une certification de sécurité ni un audit exhaustif du code source. Les résultats ci-dessous reposent sur les essais manuels rapportés pendant les séances des 13 et 14 décembre 2026.
+Ce registre conserve les résultats des vérifications effectuées pendant le développement. Il ne constitue pas une certification de sécurité ni un audit exhaustif du code source. Les résultats ci-dessous reposent sur les essais manuels rapportés pendant les séances des 13, 14 et 16 décembre 2026.
 
 ## 2. Sécurité du compte administrateur
 
@@ -23,11 +23,17 @@ Mesures mises en place :
 - Deux codes distincts à six chiffres pour un changement d’adresse, stockés sous forme d’empreintes HMAC.
 - Refus des adresses déjà utilisées.
 - Libellé de notification des modifications des informations personnelles vérifié.
+- Révocation des JWT administrateur après changement du mot de passe, vérifiée par un refus HTTP 401 de l’ancien JWT.
+- Nouvelle connexion avec le nouveau mot de passe, validation 2FA et délivrance d’un nouveau JWT vérifiées.
+- Libellé de notification du changement du mot de passe vérifié.
 
 ### Composants concernés
 
 - `api/services/account-security.js`
 - `api/routes/administrateur.routes.js`
+- `api/routes/auth-2fa.routes.js`
+- `api/middleware/auth.middleware.js`
+- Table MySQL `administrateur` : ajout de `version_session INT UNSIGNED NOT NULL DEFAULT 0`.
 - Table MySQL `securite_compte_admin` : ajout de `nouveau_code_hash CHAR(64) DEFAULT NULL`.
 
 ### Routes API
@@ -40,6 +46,7 @@ Mesures mises en place :
 | POST | `/api/administrateur/mon-compte/confirmation` | Confirmation de la modification |
 | PUT | `/api/administrateur/mon-compte/mot-de-passe` | Demande de changement du mot de passe |
 | POST | `/api/administrateur/mon-compte/mot-de-passe/confirmation` | Confirmation du changement |
+| GET | `/api/administrateur/produits` | Vérification du refus de l’ancien JWT |
 
 ## 3. Campagnes de tests
 
@@ -84,12 +91,21 @@ Mesures mises en place :
 
 **Bilan cumulé : 27 tests sur 27 déclarés réussis.**
 
+### 16 décembre 2026
+
+| Nº | Vérification | Résultat attendu | Bilan rapporté |
+|---:|---|---|---|
+| 28 | Révocation du JWT après changement du mot de passe | Confirmation : 200 et notification envoyée ; ancien JWT sur la route protégée : 401 « Session révoquée. Veuillez vous reconnecter. » ; nouvelle connexion et validation 2FA : 200, nouveau JWT délivré | Validé |
+
+**Bilan cumulé : 28 tests sur 28 déclarés réussis.**
+
 ## 4. Bilan des validations
 
 - 13 décembre 2026 : 21 tests validés.
 - 14 décembre 2026 : 6 tests supplémentaires validés.
+- 16 décembre 2026 : 1 test supplémentaire validé (révocation du JWT après changement du mot de passe).
 - Adresse e-mail administrateur initiale rétablie avec succès.
 - Mot de passe initial rétabli avec succès lors de la campagne du 13 décembre.
-- Requêtes de connexion et de changement d’adresse organisées dans la collection Thunder Client `Irregular Cards - Sécurité administrateur`.
+- Requêtes de connexion, de changement du mot de passe et de vérification de la révocation JWT organisées dans la collection Thunder Client `Irregular Cards - Sécurité administrateur`.
 
-**Total : 27 tests validés selon les résultats rapportés.**
+**Total : 28 tests validés selon les résultats rapportés.**

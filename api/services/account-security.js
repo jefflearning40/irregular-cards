@@ -206,7 +206,8 @@ async function lockAdministrator(connection, adminId)
                 nom,
                 prenom,
                 email,
-                mot_de_passe
+                mot_de_passe,
+                version_session
 
             FROM administrateur
 
@@ -226,6 +227,26 @@ async function lockAdministrator(connection, adminId)
     }
 
     return rows[0];
+}
+
+
+/* ==========================================================
+   VÉRIFICATION DE LA VERSION DE SESSION
+========================================================== */
+
+function checkSessionVersion(request, admin)
+{
+    if (
+        !Number.isInteger(request.user.version_session) ||
+        request.user.version_session !==
+            Number(admin.version_session)
+    )
+    {
+        throw securityError(
+            "Session révoquée. Veuillez vous reconnecter.",
+            401
+        );
+    }
 }
 
 /* ==========================================================
@@ -500,11 +521,16 @@ async function beginAccountSecurity(
     const result = await withTransaction(
         async (connection) =>
         {
-            const admin =
+                       const admin =
                 await lockAdministrator(
                     connection,
                     adminId
                 );
+
+            checkSessionVersion(
+                request,
+                admin
+            );
 
             const security =
                 await getAccountSecurity(
@@ -738,6 +764,39 @@ async function invalidateLicenseChallenges(
         [adminId]
     );
 }
+/* ==========================================================
+   RÉVOCATION DES SESSIONS ADMINISTRATEUR
+========================================================== */
+
+async function revokeAdministratorSessions(
+    connection,
+    adminId
+)
+{
+    await connection.query(
+        `
+            UPDATE administrateur
+
+            SET version_session = version_session + 1
+
+            WHERE id = ?
+        `,
+        [adminId]
+    );
+
+    await connection.query(
+        `
+            UPDATE verification_email_2fa
+
+            SET date_utilisation = NOW()
+
+            WHERE utilisateur_type = 'administrateur'
+              AND utilisateur_id = ?
+              AND date_utilisation IS NULL
+        `,
+        [adminId]
+    );
+}
 
 /* ==========================================================
    CONFIRMATION ET EXÉCUTION DE L'OPÉRATION
@@ -797,11 +856,16 @@ async function confirmAccountSecurity(
     const result = await withTransaction(
         async (connection) =>
         {
-            const admin =
+             const admin =
                 await lockAdministrator(
                     connection,
                     adminId
                 );
+
+            checkSessionVersion(
+                request,
+                admin
+            );
 
             const security =
                 await getAccountSecurity(
@@ -908,11 +972,22 @@ async function confirmAccountSecurity(
                 };
             }
 
-            const operationResult =
+                       const operationResult =
                 await operation(
                     connection,
                     admin
                 );
+
+            if (
+                type === "modification_mot_de_passe" ||
+                emailChanged
+            )
+            {
+                await revokeAdministratorSessions(
+                    connection,
+                    adminId
+                );
+            }
 
             await invalidateAccountChallenge(
                 connection,
