@@ -6030,3 +6030,708 @@ async function loadAdminLicenseForm()
             "Impossible de charger les produits et les professeurs.";
     }
 }
+/* ==========================================================
+   MON COMPTE — STATUT DE LA DOUBLE AUTHENTIFICATION
+========================================================== */
+
+const adminAccountTotpStatus =
+    document.getElementById("admin-account-totp-status");
+
+const adminAccountTotpButton =
+    document.getElementById("admin-account-totp-button");
+
+
+async function refreshAdminTwoFactorStatus()
+{
+    const sessionToken = apiToken;
+
+    adminAccountTotpButton.disabled = true;
+
+    adminAccountTotpStatus.textContent =
+        "VERIFICATION EN COURS...";
+
+
+    try
+    {
+        const data =
+            await getAdminTwoFactorStatus();
+
+
+        if (
+            apiToken !== sessionToken ||
+            currentRole !== "administrateur"
+        )
+        {
+            return;
+        }
+
+
+        if (data.totp_configure)
+        {
+            adminAccountTotpStatus.textContent =
+                "CONFIGUREE";
+        }
+        else if (
+    data.est_active &&
+    data.methode === "email"
+)
+{
+    adminAccountTotpStatus.textContent =
+        "NON CONFIGUREE (2FA PAR EMAIL ACTIVE)";
+
+    adminAccountTotpButton.disabled =
+        false;
+}
+    }
+    catch (error)
+    {
+        if (apiToken !== sessionToken)
+        {
+            return;
+        }
+
+        adminAccountTotpStatus.textContent =
+            "STATUT INDISPONIBLE";
+    }
+}
+
+
+/* ==========================================================
+   MON COMPTE — ACTUALISATION DU STATUT 2FA
+========================================================== */
+
+const adminAccountView =
+    document.getElementById("admin-account-view");
+
+
+const adminAccountStatusObserver =
+    new MutationObserver(() =>
+    {
+        if (
+            !adminAccountView.hidden &&
+            currentRole === "administrateur"
+        )
+        {
+            refreshAdminTwoFactorStatus();
+        }
+    });
+
+
+adminAccountStatusObserver.observe(
+    adminAccountView,
+    {
+        attributes: true,
+        attributeFilter: ["hidden"]
+    }
+);
+/* ==========================================================
+   MON COMPTE — ÉLÉMENTS DE LA MODALE TOTP
+========================================================== */
+
+const adminAccountTotpModal =
+    document.getElementById("admin-account-totp-modal");
+
+const adminAccountTotpForm =
+    document.getElementById("admin-account-totp-form");
+
+const adminAccountTotpDescription =
+    document.getElementById("admin-account-totp-description");
+
+const adminAccountTotpPasswordField =
+    document.getElementById("admin-account-totp-password-field");
+
+const adminAccountTotpPassword =
+    document.getElementById("admin-account-totp-password");
+
+const adminAccountTotpEmailField =
+    document.getElementById("admin-account-totp-email-field");
+
+const adminAccountTotpEmailCode =
+    document.getElementById("admin-account-totp-email-code");
+
+const adminAccountTotpConfiguration =
+    document.getElementById("admin-account-totp-configuration");
+
+const adminAccountTotpSecret =
+    document.getElementById("admin-account-totp-secret");
+
+const adminAccountTotpCode =
+    document.getElementById("admin-account-totp-code");
+
+const adminAccountTotpInformation =
+    document.getElementById("admin-account-totp-information");
+
+const adminAccountTotpCountdown =
+    document.getElementById("admin-account-totp-countdown");
+
+const adminAccountTotpMessage =
+    document.getElementById("admin-account-totp-message");
+
+const adminAccountTotpCancel =
+    document.getElementById("admin-account-totp-cancel");
+
+const adminAccountTotpConfirm =
+    document.getElementById("admin-account-totp-confirm");
+
+
+/* ==========================================================
+   MON COMPTE — ÉTAT DE LA CONFIGURATION TOTP
+========================================================== */
+
+let adminAccountTotpStep = 1;
+
+let adminAccountTotpChallengeToken = null;
+
+let adminAccountTotpTimer = null;
+
+let adminAccountTotpExpiration = 0;
+
+let adminAccountTotpBusy = false;
+
+let adminAccountTotpSessionToken = null;
+
+
+/* ==========================================================
+   AFFICHAGE DES MESSAGES TOTP
+========================================================== */
+
+function setAdminAccountTotpMessage(
+    message,
+    isError = false
+)
+{
+    adminAccountTotpMessage.textContent =
+        message;
+
+    adminAccountTotpMessage.classList.toggle(
+        "admin-transfer-message--error",
+        isError
+    );
+}
+
+
+/* ==========================================================
+   ARRÊT DU COMPTE À REBOURS TOTP
+========================================================== */
+
+function stopAdminAccountTotpCountdown()
+{
+    clearInterval(adminAccountTotpTimer);
+
+    adminAccountTotpTimer = null;
+
+    adminAccountTotpExpiration = 0;
+
+    adminAccountTotpCountdown.textContent = "";
+
+    adminAccountTotpCountdown.hidden = true;
+
+    adminAccountTotpInformation.hidden = true;
+}
+
+
+/* ==========================================================
+   ACTUALISATION DU COMPTE À REBOURS TOTP
+========================================================== */
+
+function updateAdminAccountTotpCountdown()
+{
+    const remaining =
+        Math.max(
+            0,
+            Math.ceil(
+                (adminAccountTotpExpiration - Date.now()) / 1000
+            )
+        );
+
+    const minutes =
+        String(Math.floor(remaining / 60)).padStart(2, "0");
+
+    const seconds =
+        String(remaining % 60).padStart(2, "0");
+
+    adminAccountTotpCountdown.textContent =
+        `${minutes}:${seconds}`;
+
+    if (remaining === 0)
+    {
+        stopAdminAccountTotpCountdown();
+
+        adminAccountTotpChallengeToken = null;
+
+        adminAccountTotpEmailCode.value = "";
+
+        adminAccountTotpSecret.value = "";
+
+        adminAccountTotpCode.value = "";
+
+        adminAccountTotpEmailCode.disabled = true;
+
+        adminAccountTotpCode.disabled = true;
+
+        adminAccountTotpConfirm.disabled = true;
+
+        setAdminAccountTotpMessage(
+            "Le délai de sécurité a expiré. Annulez puis recommencez la configuration.",
+            true
+        );
+    }
+}
+
+
+/* ==========================================================
+   DÉMARRAGE DU COMPTE À REBOURS TOTP
+========================================================== */
+
+function startAdminAccountTotpCountdown(
+    duration
+)
+{
+    stopAdminAccountTotpCountdown();
+
+    adminAccountTotpExpiration =
+        Date.now() + Number(duration) * 1000;
+
+    adminAccountTotpInformation.hidden = false;
+
+    adminAccountTotpCountdown.hidden = false;
+
+    adminAccountTotpTimer =
+        setInterval(
+            updateAdminAccountTotpCountdown,
+            1000
+        );
+
+    updateAdminAccountTotpCountdown();
+}
+
+
+/* ==========================================================
+   RÉINITIALISATION DE LA MODALE TOTP
+========================================================== */
+
+function resetAdminAccountTotpModal()
+{
+    stopAdminAccountTotpCountdown();
+
+    adminAccountTotpForm.reset();
+
+    adminAccountTotpStep = 1;
+
+    adminAccountTotpChallengeToken = null;
+
+    adminAccountTotpSessionToken = null;
+
+    adminAccountTotpBusy = false;
+
+    adminAccountTotpPasswordField.hidden = false;
+
+    adminAccountTotpPassword.disabled = false;
+
+    adminAccountTotpPassword.required = true;
+
+    adminAccountTotpEmailField.hidden = true;
+
+    adminAccountTotpEmailCode.disabled = true;
+
+    adminAccountTotpEmailCode.required = false;
+
+    adminAccountTotpConfiguration.hidden = true;
+
+    adminAccountTotpSecret.value = "";
+
+    adminAccountTotpCode.disabled = true;
+
+    adminAccountTotpCode.required = false;
+
+    adminAccountTotpConfirm.disabled = false;
+
+    adminAccountTotpCancel.disabled = false;
+
+    adminAccountTotpConfirm.textContent =
+        "CONTINUER";
+
+    adminAccountTotpDescription.textContent =
+        "Saisissez votre mot de passe actuel.";
+
+    setAdminAccountTotpMessage("");
+}
+
+
+/* ==========================================================
+   OUVERTURE DE LA MODALE TOTP
+========================================================== */
+
+function openAdminAccountTotpModal()
+{
+    if (
+        adminAccountTotpButton.disabled ||
+        currentRole !== "administrateur" ||
+        !apiToken ||
+        adminAccountTotpModal.open
+    )
+    {
+        return;
+    }
+
+    resetAdminAccountTotpModal();
+
+    adminAccountTotpSessionToken =
+        apiToken;
+
+    adminAccountTotpModal.showModal();
+
+    adminAccountTotpPassword.focus();
+}
+
+
+/* ==========================================================
+   FERMETURE DE LA MODALE TOTP
+========================================================== */
+
+function closeAdminAccountTotpModal()
+{
+    if (adminAccountTotpBusy)
+    {
+        return;
+    }
+
+    adminAccountTotpModal.close();
+
+    resetAdminAccountTotpModal();
+}
+
+
+/* ==========================================================
+   BOUTON DE CONFIGURATION TOTP
+========================================================== */
+
+adminAccountTotpButton.addEventListener(
+    "click",
+    openAdminAccountTotpModal
+);
+
+
+/* ==========================================================
+   ANNULATION DE LA CONFIGURATION TOTP
+========================================================== */
+
+adminAccountTotpCancel.addEventListener(
+    "click",
+    closeAdminAccountTotpModal
+);
+
+
+adminAccountTotpModal.addEventListener(
+    "cancel",
+    (event) =>
+    {
+        event.preventDefault();
+
+        closeAdminAccountTotpModal();
+    }
+);
+
+
+/* ==========================================================
+   VALIDATION DES ÉTAPES DE CONFIGURATION TOTP
+========================================================== */
+
+adminAccountTotpForm.addEventListener(
+    "submit",
+    async (event) =>
+    {
+        event.preventDefault();
+
+        if (
+            adminAccountTotpBusy ||
+            !adminAccountTotpModal.open ||
+            currentRole !== "administrateur" ||
+            apiToken !== adminAccountTotpSessionToken
+        )
+        {
+            return;
+        }
+
+        if (
+            adminAccountTotpStep !== 1 &&
+            (
+                !adminAccountTotpChallengeToken ||
+                Date.now() >= adminAccountTotpExpiration
+            )
+        )
+        {
+            return;
+        }
+
+        const sessionToken =
+            adminAccountTotpSessionToken;
+
+        adminAccountTotpBusy = true;
+
+        adminAccountTotpConfirm.disabled = true;
+
+        adminAccountTotpCancel.disabled = true;
+
+        setAdminAccountTotpMessage(
+            "Vérification en cours..."
+        );
+
+
+        try
+        {
+            /* ==================================================
+               ÉTAPE 1 — VÉRIFICATION DU MOT DE PASSE
+            ================================================== */
+
+            if (adminAccountTotpStep === 1)
+            {
+                const result =
+                    await requestAdminTotpConfiguration(
+                        adminAccountTotpPassword.value
+                    );
+
+                if (
+                    apiToken !== sessionToken ||
+                    !adminAccountTotpModal.open
+                )
+                {
+                    return;
+                }
+
+                adminAccountTotpChallengeToken =
+                    result.challenge_token;
+
+                adminAccountTotpPassword.value = "";
+
+                adminAccountTotpPassword.required = false;
+
+                adminAccountTotpPassword.disabled = true;
+
+                adminAccountTotpPasswordField.hidden = true;
+
+                adminAccountTotpEmailField.hidden = false;
+
+                adminAccountTotpEmailCode.disabled = false;
+
+                adminAccountTotpEmailCode.required = true;
+
+                adminAccountTotpStep = 2;
+
+                adminAccountTotpDescription.textContent =
+                    "Saisissez le code de confirmation reçu par e-mail.";
+
+                setAdminAccountTotpMessage(
+                    result.message
+                );
+
+                startAdminAccountTotpCountdown(
+                    result.expires_in
+                );
+
+                adminAccountTotpEmailCode.focus();
+            }
+
+
+            /* ==================================================
+               ÉTAPE 2 — VÉRIFICATION DU CODE EMAIL
+            ================================================== */
+
+            else if (adminAccountTotpStep === 2)
+            {
+                const result =
+                    await confirmAdminTotpConfiguration(
+                        adminAccountTotpChallengeToken,
+                        adminAccountTotpEmailCode.value.trim()
+                    );
+
+                if (
+                    apiToken !== sessionToken ||
+                    !adminAccountTotpModal.open
+                )
+                {
+                    return;
+                }
+
+                adminAccountTotpChallengeToken =
+                    result.challenge_token;
+
+                adminAccountTotpEmailCode.value = "";
+
+                adminAccountTotpEmailCode.required = false;
+
+                adminAccountTotpEmailCode.disabled = true;
+
+                adminAccountTotpEmailField.hidden = true;
+
+                adminAccountTotpConfiguration.hidden = false;
+
+                adminAccountTotpSecret.value =
+                    result.secret;
+
+                adminAccountTotpCode.disabled = false;
+
+                adminAccountTotpCode.required = true;
+
+                adminAccountTotpStep = 3;
+
+                adminAccountTotpDescription.textContent =
+                    "Configurez votre authentificateur puis saisissez le code TOTP.";
+
+                adminAccountTotpConfirm.textContent =
+                    "ACTIVER LE TOTP";
+
+                setAdminAccountTotpMessage("");
+
+                startAdminAccountTotpCountdown(
+                    result.expires_in
+                );
+
+                adminAccountTotpSecret.focus();
+
+                adminAccountTotpSecret.select();
+            }
+
+
+            /* ==================================================
+               ÉTAPE 3 — ACTIVATION DU TOTP
+            ================================================== */
+
+            else if (adminAccountTotpStep === 3)
+            {
+                const result =
+                    await activateAdminTotp(
+                        adminAccountTotpChallengeToken,
+                        adminAccountTotpCode.value.trim()
+                    );
+
+                if (
+                    apiToken !== sessionToken ||
+                    !adminAccountTotpModal.open
+                )
+                {
+                    return;
+                }
+
+                adminAccountTotpBusy = false;
+
+                closeAdminAccountTotpModal();
+
+                adminAccountTotpStatus.textContent =
+                    "CONFIGUREE";
+
+                adminAccountTotpButton.disabled = true;
+
+                openAdminAccountSuccessModal(
+                    "Votre double authentification TOTP a été activée avec succès.",
+                    true,
+                    result.notification_email
+                );
+            }
+        }
+        catch (error)
+        {
+            if (
+                apiToken !== sessionToken ||
+                !adminAccountTotpModal.open
+            )
+            {
+                return;
+            }
+
+            setAdminAccountTotpMessage(
+                error.message,
+                true
+            );
+
+            if (adminAccountTotpStep === 1)
+            {
+                adminAccountTotpPassword.value = "";
+
+                adminAccountTotpPassword.focus();
+            }
+            else if (adminAccountTotpStep === 2)
+            {
+                adminAccountTotpEmailCode.value = "";
+
+                adminAccountTotpEmailCode.focus();
+            }
+            else
+            {
+                adminAccountTotpCode.value = "";
+
+                adminAccountTotpCode.focus();
+            }
+
+            if (
+                error.status === 403 ||
+                error.status === 429
+            )
+            {
+                stopAdminAccountTotpCountdown();
+
+                adminAccountTotpChallengeToken = null;
+
+                adminAccountTotpSecret.value = "";
+
+                adminAccountTotpEmailCode.disabled = true;
+
+                adminAccountTotpCode.disabled = true;
+            }
+
+            if (
+                error.message ===
+                    "Session révoquée. Veuillez vous reconnecter." ||
+                error.message ===
+                    "Session administrateur invalide"
+            )
+            {
+                adminAccountTotpBusy = false;
+
+                closeAdminAccountTotpModal();
+
+                document.getElementById(
+                    "admin-logout-button"
+                ).click();
+
+                window.alert(error.message);
+            }
+        }
+        finally
+        {
+            adminAccountTotpBusy = false;
+
+            if (
+                adminAccountTotpModal.open &&
+                apiToken === sessionToken
+            )
+            {
+                adminAccountTotpCancel.disabled = false;
+
+                adminAccountTotpConfirm.disabled =
+                    adminAccountTotpStep !== 1 &&
+                    (
+                        !adminAccountTotpChallengeToken ||
+                        Date.now() >= adminAccountTotpExpiration
+                    );
+            }
+        }
+    }
+);
+
+
+/* ==========================================================
+   NETTOYAGE DE LA MODALE TOTP LORS DE LA DÉCONNEXION
+========================================================== */
+
+document.getElementById(
+    "admin-logout-button"
+).addEventListener(
+    "click",
+    () =>
+    {
+        adminAccountTotpBusy = false;
+
+        closeAdminAccountTotpModal();
+    }
+);

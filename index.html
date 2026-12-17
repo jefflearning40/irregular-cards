@@ -2991,6 +2991,206 @@
 </section>
 
 <!-- =====================================================
+     MODALE DE CONFIGURATION DU TOTP DE CONNEXION
+====================================================== -->
+
+<dialog
+    id="admin-account-totp-modal"
+    class="admin-account-security-modal"
+    aria-labelledby="admin-account-totp-title"
+    aria-describedby="admin-account-totp-description"
+>
+
+    <div class="admin-account-security-content">
+
+        <h2 id="admin-account-totp-title">
+            Configuration du TOTP de connexion
+        </h2>
+
+        <p id="admin-account-totp-description">
+            Saisissez votre mot de passe actuel.
+        </p>
+
+        <form id="admin-account-totp-form">
+
+            <!-- =========================================
+                 ÉTAPE 1 — MOT DE PASSE ACTUEL
+            ========================================== -->
+
+            <div
+                id="admin-account-totp-password-field"
+                class="admin-account-field"
+            >
+
+                <label for="admin-account-totp-password">
+                    Mot de passe actuel
+                </label>
+
+                <input
+                    id="admin-account-totp-password"
+                    type="password"
+                    autocomplete="current-password"
+                    required
+                >
+
+            </div>
+
+
+            <!-- =========================================
+                 ÉTAPE 2 — CONFIRMATION PAR EMAIL
+            ========================================== -->
+
+            <div
+                id="admin-account-totp-email-field"
+                class="admin-account-field"
+                hidden
+            >
+
+                <label for="admin-account-totp-email-code">
+                    Code reçu par e-mail
+                </label>
+
+                <input
+                    id="admin-account-totp-email-code"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    minlength="6"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    placeholder="000000"
+                    disabled
+                >
+
+            </div>
+
+
+            <!-- =========================================
+                 ÉTAPE 3 — CONFIGURATION DU TOTP
+            ========================================== -->
+
+            <div
+                id="admin-account-totp-configuration"
+                hidden
+            >
+
+                <p>
+                    Enregistrez cette clé dans votre
+                    application Authenticator.
+                </p>
+
+                <div class="admin-account-field">
+
+                    <label for="admin-account-totp-secret">
+                        Clé de configuration TOTP
+                    </label>
+
+                    <input
+                        id="admin-account-totp-secret"
+                        type="text"
+                        autocomplete="off"
+                        spellcheck="false"
+                        readonly
+                    >
+
+                </div>
+
+                <div class="admin-account-field">
+
+                    <label for="admin-account-totp-code">
+                        Code TOTP à 6 chiffres
+                    </label>
+
+                    <input
+                        id="admin-account-totp-code"
+                        type="text"
+                        inputmode="numeric"
+                        pattern="[0-9]{6}"
+                        minlength="6"
+                        maxlength="6"
+                        autocomplete="off"
+                        placeholder="000000"
+                        disabled
+                    >
+
+                </div>
+
+            </div>
+
+
+            <!-- =========================================
+                 DURÉE DE VALIDITÉ
+            ========================================== -->
+
+            <p
+                id="admin-account-totp-information"
+                class="admin-account-security-information"
+                hidden
+            >
+                Vous disposez de 5 minutes pour
+                terminer cette étape.
+            </p>
+
+            <p
+                id="admin-account-totp-countdown"
+                class="admin-account-security-countdown"
+                role="timer"
+                hidden
+            ></p>
+
+
+            <!-- =========================================
+                 AVERTISSEMENT DE RECONNEXION
+            ========================================== -->
+
+            <p class="admin-account-security-warning">
+                Pour votre sécurité, vous devrez vous
+                reconnecter après l'activation du TOTP.
+            </p>
+
+
+            <!-- =========================================
+                 MESSAGE
+            ========================================== -->
+
+            <p
+                id="admin-account-totp-message"
+                role="status"
+                aria-live="polite"
+            ></p>
+
+
+            <!-- =========================================
+                 ACTIONS
+            ========================================== -->
+
+            <div class="admin-account-actions">
+
+                <button
+                    id="admin-account-totp-cancel"
+                    class="admin-button"
+                    type="button"
+                >
+                    ANNULER
+                </button>
+
+                <button
+                    id="admin-account-totp-confirm"
+                    class="admin-button"
+                    type="submit"
+                >
+                    CONTINUER
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</dialog>
+
+<!-- =====================================================
      MODALE DE CONFIRMATION DE SÉCURITÉ ADMINISTRATEUR
 ====================================================== -->
 

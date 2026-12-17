@@ -1359,3 +1359,164 @@
         width: 100%;
     }
 }
+/* ==========================================================
+   MON COMPTE — MODALE DE CONFIGURATION DU TOTP
+========================================================== */
+
+/* TITRE */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-totp-title
+{
+    margin: 0 0 20px;
+    padding-bottom: 16px;
+
+    border-bottom: 1px solid var(--admin-normal-border);
+
+    color: var(--admin-normal-text);
+
+    font-size: 22px;
+    font-weight: 700;
+}
+
+
+/* DESCRIPTION */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-totp-description,
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-totp-configuration > p
+{
+    margin: 0 0 24px;
+
+    color: var(--admin-normal-text-secondary);
+
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+
+/* CHAMPS DE SAISIE DES CODES */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-totp-email-code,
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-totp-code
+{
+    min-height: 48px;
+
+    font-size: 22px;
+    font-weight: 600;
+
+    letter-spacing: 8px;
+    text-align: center;
+}
+
+
+/* CLÉ DE CONFIGURATION TOTP */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-totp-secret
+{
+    background: var(--admin-normal-surface-hover);
+
+    color: var(--admin-normal-text);
+
+    font-family: monospace;
+    font-size: 14px;
+    font-weight: 600;
+
+    text-align: center;
+
+    cursor: text;
+}
+
+
+/* MESSAGE */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-totp-message
+{
+    margin: 16px 0;
+
+    color: var(--admin-normal-text);
+
+    font-size: 14px;
+    line-height: 1.5;
+
+    overflow-wrap: anywhere;
+}
+
+
+/* MESSAGE VIDE */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-totp-message:empty
+{
+    display: none;
+}
+
+
+/* MESSAGE D'ERREUR */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-totp-message.admin-transfer-message--error
+{
+    padding: 12px;
+
+    border-radius: 6px;
+
+    background: var(--admin-normal-danger);
+    color: var(--color-white);
+
+    animation: none;
+}
+
+
+/* BOUTON ANNULER */
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-totp-cancel
+{
+    border-color: var(--admin-normal-border);
+
+    background: var(--admin-normal-surface);
+    color: var(--admin-normal-text);
+}
+
+
+#admin-screen[data-admin-mode="normal"]
+#admin-account-totp-cancel:hover
+{
+    background: var(--admin-normal-surface-hover);
+    color: var(--admin-normal-text);
+}
+
+
+/* ==========================================================
+   MODALE TOTP — RESPONSIVE
+========================================================== */
+
+@media (max-width: 768px), (max-height: 600px)
+{
+    #admin-screen[data-admin-mode="normal"]
+    #admin-account-totp-title
+    {
+        font-size: 18px;
+        margin-bottom: 16px;
+    }
+
+    #admin-screen[data-admin-mode="normal"]
+    #admin-account-totp-description
+    {
+        margin-bottom: 16px;
+    }
+
+    #admin-screen[data-admin-mode="normal"]
+    #admin-account-totp-secret
+    {
+        font-size: 12px;
+    }
+}

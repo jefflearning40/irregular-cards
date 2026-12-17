@@ -40,13 +40,14 @@ const {
 } =
     require("../services/license-security");
 
-    const {
+const {
     beginAccountSecurity,
-    confirmAccountSecurity
+    confirmAccountSecurity,
+    beginAdminTotpConfiguration,
+    prepareAdminTotpConfiguration,
+    activateAdminTotpConfiguration
 } =
     require("../services/account-security");
-    
-
 /* ==========================================================
    ROUTER
 ========================================================== */
@@ -4553,6 +4554,47 @@ router.post(
                 }
             );
         }
+    )
+);
+
+/* ==========================================================
+   CONFIGURATION DU TOTP DE CONNEXION
+========================================================== */
+
+router.post(
+    "/mon-compte/totp/configuration",
+    verifyToken,
+    requireAdmin,
+    accountSecurityHandler(
+        beginAdminTotpConfiguration
+    )
+);
+
+
+/* ==========================================================
+   CONFIRMATION DU CODE EMAIL
+========================================================== */
+
+router.post(
+    "/mon-compte/totp/confirmation",
+    verifyToken,
+    requireAdmin,
+    accountSecurityHandler(
+        prepareAdminTotpConfiguration
+    )
+);
+
+
+/* ==========================================================
+   ACTIVATION DU TOTP
+========================================================== */
+
+router.post(
+    "/mon-compte/totp/activation",
+    verifyToken,
+    requireAdmin,
+    accountSecurityHandler(
+        activateAdminTotpConfiguration
     )
 );
 

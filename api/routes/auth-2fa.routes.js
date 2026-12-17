@@ -13,6 +13,11 @@ const nodemailer = require("nodemailer");
 const database = require("../database");
 
 const {
+    verifyToken,
+    requireAdmin
+} = require("../middleware/auth.middleware");
+
+const {
     encryptSecret,
     decryptSecret,
     generateTotpSecret,
@@ -1205,6 +1210,62 @@ router.post(
     }
 );
 
+/* ==========================================================
+   STATUT DE LA DOUBLE AUTHENTIFICATION ADMINISTRATEUR
+========================================================== */
+
+router.get(
+    "/statut",
+    verifyToken,
+    requireAdmin,
+    async (request, response) =>
+    {
+        try
+        {
+            const configuration =
+                await getConfiguration(
+                    "administrateur",
+                    request.user.id
+                );
+
+            const estActive =
+                Boolean(
+                    configuration &&
+                    Number(configuration.est_active) === 1
+                );
+
+            return response.status(200).json({
+                est_active: estActive,
+
+                methode:
+                    estActive
+                        ? configuration.methode
+                        : null,
+
+                totp_configure:
+                    estActive &&
+                    configuration.methode === "totp",
+
+                date_activation:
+                    estActive
+                        ? configuration.date_activation
+                        : null
+            });
+        }
+        catch (error)
+        {
+            console.error(
+                "Erreur de récupération du statut 2FA :",
+                error.code || error.name
+            );
+
+            return response.status(500).json({
+                error:
+                    "Impossible de récupérer le statut de la double authentification."
+            });
+        }
+    }
+);
 /* ==========================================================
    EXPORTS
 ========================================================== */

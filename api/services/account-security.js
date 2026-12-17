@@ -9,6 +9,12 @@ const bcrypt = require("bcrypt");
 const nodemailer = require("nodemailer");
 
 const database = require("../database");
+const {
+    encryptSecret,
+    decryptSecret,
+    generateTotpSecret,
+    verifyTotp
+} = require("./two-factor");
 
 /* ==========================================================
    CONSTANTES DE SÉCURITÉ
@@ -335,6 +341,7 @@ async function invalidateAccountChallenge(
                 nouveau_code_hash = NULL,
                 operation_hash = NULL,
                 type_operation = NULL,
+                secret_chiffre_temporaire = NULL,
                 date_expiration = NULL
 
             WHERE administrateur_id = ?
@@ -418,6 +425,11 @@ function isEmailChange(admin, type, data)
 
 function getOperationLabel(type, emailChanged)
 {
+    if (type === "modification_2fa")
+    {
+        return "Modification de la double authentification";
+    }
+
     if (type === "modification_mot_de_passe")
     {
         return "Modification du mot de passe";
@@ -493,11 +505,12 @@ async function beginAccountSecurity(
     const password =
         request.body?.mot_de_passe_actuel;
 
-    if (
-        ![
-            "modification_email",
-            "modification_mot_de_passe"
-        ].includes(type)
+   if (
+    ![
+        "modification_email",
+        "modification_mot_de_passe",
+        "modification_2fa"
+    ].includes(type)
     )
     {
         throw securityError(
@@ -624,6 +637,7 @@ async function beginAccountSecurity(
                         nouveau_code_hash = ?,
                         operation_hash = ?,
                         type_operation = ?,
+                        secret_chiffre_temporaire = NULL,
 
                         date_expiration =
                             DATE_ADD(
@@ -1076,6 +1090,479 @@ async function confirmAccountSecurity(
             notificationEnvoyee
     };
 }
+/* ==========================================================
+   CONFIGURATION DU TOTP DE CONNEXION
+========================================================== */
+
+async function getAdminTotpConfiguration(connection, adminId)
+{
+    const [rows] = await connection.query(
+        `
+            SELECT *
+            FROM authentification_2fa
+            WHERE utilisateur_type = 'administrateur'
+              AND utilisateur_id = ?
+            FOR UPDATE
+        `,
+        [adminId]
+    );
+
+    return rows[0] || null;
+}
+
+
+async function beginAdminTotpConfiguration(request)
+{
+    const adminId = request.user.id;
+    const sessionHash = getSessionHash(request);
+    const password = request.body?.mot_de_passe_actuel;
+
+    if (
+        typeof password !== "string" ||
+        !password ||
+        Buffer.byteLength(password, "utf8") > 72
+    )
+    {
+        throw securityError("Mot de passe actuel invalide.", 400);
+    }
+
+    const result = await withTransaction(async (connection) =>
+    {
+        const admin = await lockAdministrator(connection, adminId);
+
+        checkSessionVersion(request, admin);
+
+        const security = await getAccountSecurity(connection, adminId);
+
+        checkSecurityBlock(security);
+
+        if (security.demande_recente)
+        {
+            throw securityError(
+                "Attends 60 secondes avant une nouvelle demande.",
+                429
+            );
+        }
+
+        if (!await bcrypt.compare(password, admin.mot_de_passe))
+        {
+            return {
+                valid: false,
+                blocked: await registerFailure(
+                    connection,
+                    adminId,
+                    security
+                )
+            };
+        }
+
+        const configuration =
+            await getAdminTotpConfiguration(connection, adminId);
+
+        if (
+            !configuration ||
+            Number(configuration.est_active) !== 1 ||
+            configuration.methode !== "email"
+        )
+        {
+            throw securityError(
+                "La double authentification par e-mail doit être active.",
+                409
+            );
+        }
+
+        const token = crypto.randomBytes(32).toString("hex");
+        const tokenHash = hashValue(token);
+
+        const code = String(
+            crypto.randomInt(0, 1000000)
+        ).padStart(6, "0");
+
+        await connection.query(
+            `
+                UPDATE securite_compte_admin
+
+                SET token_hash = ?,
+                    session_hash = ?,
+                    code_hash = ?,
+                    nouveau_code_hash = NULL,
+                    operation_hash = ?,
+                    type_operation = 'modification_2fa',
+                    secret_chiffre_temporaire = NULL,
+                    date_expiration = DATE_ADD(
+                        NOW(), INTERVAL 5 MINUTE
+                    ),
+                    date_derniere_demande = NOW()
+
+                WHERE administrateur_id = ?
+            `,
+            [
+                tokenHash,
+                sessionHash,
+                hashValue(`${tokenHash}:${code}`),
+                getOperationHash(
+                    admin,
+                    "modification_2fa",
+                    configuration
+                ),
+                adminId
+            ]
+        );
+
+        return {
+            valid: true,
+            email: admin.email,
+            token,
+            tokenHash,
+            code
+        };
+    });
+
+    if (!result.valid)
+    {
+        throw securityError(
+            result.blocked
+                ? "Trop de tentatives. Réessaie dans 15 minutes."
+                : "Mot de passe actuel incorrect.",
+            result.blocked ? 429 : 401
+        );
+    }
+
+    try
+    {
+        await sendAccountSecurityEmail(
+            result.email,
+            result.code,
+            "modification_2fa"
+        );
+    }
+    catch (error)
+    {
+        await withTransaction(async (connection) =>
+        {
+            await lockAdministrator(connection, adminId);
+
+            const security =
+                await getAccountSecurity(connection, adminId);
+
+            if (
+                compareHashes(
+                    security.token_hash,
+                    result.tokenHash
+                )
+            )
+            {
+                await invalidateAccountChallenge(
+                    connection,
+                    adminId
+                );
+            }
+        });
+
+        throw securityError(
+            "Impossible d'envoyer le code de confirmation.",
+            503
+        );
+    }
+
+    return {
+        message: "Un code de confirmation a été envoyé par e-mail.",
+        challenge_token: result.token,
+        expires_in: 300
+    };
+}
+
+
+/* ==========================================================
+   VALIDATION DU DÉFI TOTP
+========================================================== */
+
+function checkAdminTotpChallenge(request, security, type)
+{
+    const token = request.body?.challenge_token;
+
+    if (
+        typeof token !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(token) ||
+        !security.defi_valide ||
+        security.type_operation !== type ||
+        !compareHashes(security.token_hash, hashValue(token)) ||
+        !compareHashes(
+            security.session_hash,
+            getSessionHash(request)
+        )
+    )
+    {
+        throw securityError(
+            "Défi de sécurité invalide ou expiré.",
+            401
+        );
+    }
+}
+
+
+/* ==========================================================
+   CONFIRMATION DU CODE EMAIL ET GÉNÉRATION DU SECRET
+========================================================== */
+
+async function prepareAdminTotpConfiguration(request)
+{
+    const adminId = request.user.id;
+    const code = String(request.body?.code ?? "").trim();
+
+    const result = await withTransaction(async (connection) =>
+    {
+        const admin = await lockAdministrator(connection, adminId);
+
+        checkSessionVersion(request, admin);
+
+        const security = await getAccountSecurity(connection, adminId);
+
+        checkSecurityBlock(security);
+
+        checkAdminTotpChallenge(
+            request,
+            security,
+            "modification_2fa"
+        );
+
+        const configuration =
+            await getAdminTotpConfiguration(connection, adminId);
+
+        if (
+            !configuration ||
+            !compareHashes(
+                security.operation_hash,
+                getOperationHash(
+                    admin,
+                    "modification_2fa",
+                    configuration
+                )
+            )
+        )
+        {
+            throw securityError(
+                "La configuration de sécurité a changé.",
+                409
+            );
+        }
+
+        if (
+            !/^\d{6}$/.test(code) ||
+            !compareHashes(
+                security.code_hash,
+                hashValue(`${security.token_hash}:${code}`)
+            )
+        )
+        {
+            return {
+                valid: false,
+                blocked: await registerFailure(
+                    connection,
+                    adminId,
+                    security
+                )
+            };
+        }
+
+        const secret = generateTotpSecret();
+        const token = crypto.randomBytes(32).toString("hex");
+
+        await connection.query(
+            `
+                UPDATE securite_compte_admin
+
+                SET token_hash = ?,
+                    code_hash = NULL,
+                    type_operation = 'confirmation_2fa',
+                    secret_chiffre_temporaire = ?,
+                    date_expiration = DATE_ADD(
+                        NOW(), INTERVAL 5 MINUTE
+                    )
+
+                WHERE administrateur_id = ?
+            `,
+            [
+                hashValue(token),
+                encryptSecret(secret),
+                adminId
+            ]
+        );
+
+        return {
+            valid: true,
+            secret,
+            token
+        };
+    });
+
+    if (!result.valid)
+    {
+        throw securityError(
+            result.blocked
+                ? "Trop de tentatives. Réessaie dans 15 minutes."
+                : "Code de confirmation incorrect.",
+            result.blocked ? 429 : 401
+        );
+    }
+
+    return {
+        secret: result.secret,
+        challenge_token: result.token,
+        expires_in: 300
+    };
+}
+
+
+/* ==========================================================
+   ACTIVATION DU TOTP DE CONNEXION
+========================================================== */
+
+async function activateAdminTotpConfiguration(request)
+{
+    const adminId = request.user.id;
+    const code = String(request.body?.code ?? "").trim();
+
+    const result = await withTransaction(async (connection) =>
+    {
+        const admin = await lockAdministrator(connection, adminId);
+
+        checkSessionVersion(request, admin);
+
+        const security = await getAccountSecurity(connection, adminId);
+
+        checkSecurityBlock(security);
+
+        checkAdminTotpChallenge(
+            request,
+            security,
+            "confirmation_2fa"
+        );
+
+        const configuration =
+            await getAdminTotpConfiguration(connection, adminId);
+
+        if (
+            !configuration ||
+            !compareHashes(
+                security.operation_hash,
+                getOperationHash(
+                    admin,
+                    "modification_2fa",
+                    configuration
+                )
+            ) ||
+            !security.secret_chiffre_temporaire
+        )
+        {
+            throw securityError(
+                "La configuration de sécurité a changé.",
+                409
+            );
+        }
+
+        const secret = decryptSecret(
+            security.secret_chiffre_temporaire
+        );
+
+        if (
+            !/^\d{6}$/.test(code) ||
+            !verifyTotp(secret, code)
+        )
+        {
+            return {
+                valid: false,
+                blocked: await registerFailure(
+                    connection,
+                    adminId,
+                    security
+                )
+            };
+        }
+
+        await connection.query(
+            `
+                UPDATE authentification_2fa
+
+                SET methode = 'totp',
+                    secret_chiffre = ?,
+                    est_active = 1,
+                    date_activation = NOW()
+
+                WHERE utilisateur_type = 'administrateur'
+                  AND utilisateur_id = ?
+            `,
+            [
+                security.secret_chiffre_temporaire,
+                adminId
+            ]
+        );
+
+        await revokeAdministratorSessions(connection, adminId);
+
+        await invalidateAccountChallenge(connection, adminId);
+
+        await invalidateLicenseChallenges(connection, adminId);
+
+        await connection.query(
+            `
+                UPDATE securite_compte_admin
+
+                SET nombre_tentatives = 0,
+                    date_blocage_jusqua = NULL
+
+                WHERE administrateur_id = ?
+            `,
+            [adminId]
+        );
+
+        return {
+            valid: true,
+            email: admin.email
+        };
+    });
+
+    if (!result.valid)
+    {
+        throw securityError(
+            result.blocked
+                ? "Trop de tentatives. Réessaie dans 15 minutes."
+                : "Code TOTP incorrect.",
+            result.blocked ? 429 : 401
+        );
+    }
+
+    let notificationEnvoyee = false;
+
+    try
+    {
+        await mailTransporter.sendMail({
+            from: process.env.MAIL_FROM,
+            to: result.email,
+            subject: "Irregular Cards - Activation du TOTP",
+            text:
+                "La double authentification TOTP de ton compte " +
+                "administrateur vient d'être activée.\n\n" +
+                "Si tu n'es pas à l'origine de cette opération, " +
+                "vérifie immédiatement la sécurité de ton compte."
+        });
+
+        notificationEnvoyee = true;
+    }
+    catch (error)
+    {
+        console.error(
+            "Échec de la notification de sécurité :",
+            error.code || error.name
+        );
+    }
+
+    return {
+        message: "Double authentification TOTP activée.",
+        reconnexion_requise: true,
+        notification_email: notificationEnvoyee
+    };
+}
 
 /* ==========================================================
    EXPORTS
@@ -1083,5 +1570,8 @@ async function confirmAccountSecurity(
 
 module.exports = {
     beginAccountSecurity,
-    confirmAccountSecurity
+    confirmAccountSecurity,
+    beginAdminTotpConfiguration,
+    prepareAdminTotpConfiguration,
+    activateAdminTotpConfiguration
 };

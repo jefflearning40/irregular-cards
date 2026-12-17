@@ -2715,16 +2715,23 @@ async function requestAdminAccountSecurity(
     }
 
 
-    const expectedStatus =
-        method === "PUT" ? 202 : 200;
+    const expectedStatuses =
+    method === "PUT"
+        ? [202]
+        : (
+            path === "/totp/configuration" ||
+            path === "/totp/confirmation"
+        )
+            ? [200, 202]
+            : [200];
 
 
-    if (response.status !== expectedStatus)
-    {
-        throw new Error(
-            "Réponse inattendue du serveur."
-        );
-    }
+if (!expectedStatuses.includes(response.status))
+{
+    throw new Error(
+        "Réponse inattendue du serveur."
+    );
+}
 
 
     if (
@@ -2889,6 +2896,143 @@ async function confirmAdminPassword(
                 challengeToken,
 
             code: code
+        }
+    );
+}
+/* ==========================================================
+   STATUT DE LA DOUBLE AUTHENTIFICATION ADMINISTRATEUR
+========================================================== */
+
+async function getAdminTwoFactorStatus()
+{
+    if (
+        !apiToken ||
+        currentRole !== "administrateur"
+    )
+    {
+        throw new Error(
+            "Session administrateur invalide"
+        );
+    }
+
+
+    let response;
+
+
+    try
+    {
+        response = await fetch(
+            `${API_URL}/auth/2fa/statut`,
+            {
+                method: "GET",
+
+                headers: {
+                    "Authorization": `Bearer ${apiToken}`
+                },
+
+                cache: "no-store"
+            }
+        );
+    }
+    catch (error)
+    {
+        throw new Error(
+            "Serveur indisponible"
+        );
+    }
+
+
+    let data;
+
+
+    try
+    {
+        data = await response.json();
+    }
+    catch (error)
+    {
+        throw new Error(
+            "Réponse du serveur invalide"
+        );
+    }
+
+
+    if (!response.ok)
+    {
+        const error = new Error(
+            data.error ||
+            "Impossible de récupérer le statut 2FA."
+        );
+
+        error.status =
+            response.status;
+
+        throw error;
+    }
+
+
+    return data;
+}
+/* ==========================================================
+   DEMANDE DE CONFIGURATION DU TOTP DE CONNEXION
+========================================================== */
+
+async function requestAdminTotpConfiguration(
+    motDePasseActuel
+)
+{
+    return await requestAdminAccountSecurity(
+        "/totp/configuration",
+        "POST",
+        {
+            mot_de_passe_actuel:
+                motDePasseActuel
+        }
+    );
+}
+
+
+/* ==========================================================
+   CONFIRMATION DU CODE EMAIL ET RÉCUPÉRATION DU SECRET TOTP
+========================================================== */
+
+async function confirmAdminTotpConfiguration(
+    challengeToken,
+    code
+)
+{
+    return await requestAdminAccountSecurity(
+        "/totp/confirmation",
+        "POST",
+        {
+            challenge_token:
+                challengeToken,
+
+            code:
+                code
+        }
+    );
+}
+
+
+/* ==========================================================
+   ACTIVATION DU TOTP DE CONNEXION
+========================================================== */
+
+async function activateAdminTotp(
+    challengeToken,
+    code
+)
+{
+    return await requestAdminAccountSecurity(
+        "/totp/activation",
+        "POST",
+        {
+            challenge_token:
+                challengeToken,
+
+            code:
+                code
         }
     );
 }
