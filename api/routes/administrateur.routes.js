@@ -45,7 +45,9 @@ const {
     confirmAccountSecurity,
     beginAdminTotpConfiguration,
     prepareAdminTotpConfiguration,
-    activateAdminTotpConfiguration
+    activateAdminTotpConfiguration,
+    beginAdminEmailConfiguration,
+    activateAdminEmailConfiguration
 } =
     require("../services/account-security");
 /* ==========================================================
@@ -4042,7 +4044,6 @@ router.put(
 );
 
 /* ==========================================================
-   /* ==========================================================
    GESTION DES ERREURS DE SÉCURITÉ DU COMPTE
 ========================================================== */
 
@@ -4072,11 +4073,19 @@ function accountSecurityHandler(handler)
                 error.status < 600
             )
             {
+                const responseData = {
+                    error: error.message
+                };
+
+                if (Number.isInteger(error.retry_after))
+                {
+                    responseData.retry_after =
+                        error.retry_after;
+                }
+
                 return response.status(
                     error.status
-                ).json({
-                    error: error.message
-                });
+                ).json(responseData);
             }
 
             if (error.code === "ER_DUP_ENTRY")
@@ -4099,7 +4108,6 @@ function accountSecurityHandler(handler)
         }
     };
 }
-
 
 /* ==========================================================
    CRÉATION D'UNE ERREUR DE COMPTE
@@ -4598,6 +4606,32 @@ router.post(
     )
 );
 
+/* ==========================================================
+   CONFIGURATION DE L'AUTHENTIFICATION PAR EMAIL
+========================================================== */
+
+router.post(
+    "/mon-compte/email/configuration",
+    verifyToken,
+    requireAdmin,
+    accountSecurityHandler(
+        beginAdminEmailConfiguration
+    )
+);
+
+
+/* ==========================================================
+   ACTIVATION DE L'AUTHENTIFICATION PAR EMAIL
+========================================================== */
+
+router.post(
+    "/mon-compte/email/activation",
+    verifyToken,
+    requireAdmin,
+    accountSecurityHandler(
+        activateAdminEmailConfiguration
+    )
+);
 /* ==========================================================
    EXPORT
 ========================================================== */

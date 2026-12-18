@@ -2977,14 +2977,16 @@
 
         </div>
 
-        <button
-            id="admin-account-totp-button"
-            class="admin-button"
-            type="button"
-            disabled
-        >
-            CONFIGURER LA DOUBLE AUTHENTIFICATION
-        </button>
+       <button
+    id="admin-account-totp-button"
+    class="admin-button"
+    type="button"
+    aria-haspopup="dialog"
+    aria-controls="admin-account-totp-modal"
+    disabled
+>
+    CHANGER DE MÉTHODE D'AUTHENTIFICATION
+</button>
 
     </div>
 
@@ -3144,9 +3146,10 @@
             ========================================== -->
 
             <p class="admin-account-security-warning">
-                Pour votre sécurité, vous devrez vous
-                reconnecter après l'activation du TOTP.
-            </p>
+    Pour votre sécurité, vous devrez vous
+    reconnecter après le changement de votre
+    méthode d'authentification.
+</p>
 
 
             <!-- =========================================

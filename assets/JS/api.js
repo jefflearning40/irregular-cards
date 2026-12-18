@@ -2701,7 +2701,7 @@ async function requestAdminAccountSecurity(
     }
 
 
-    if (!response.ok)
+       if (!response.ok)
     {
         const error = new Error(
             data.error ||
@@ -2711,16 +2711,20 @@ async function requestAdminAccountSecurity(
         error.status =
             response.status;
 
+        error.retry_after =
+            Number(data.retry_after) || 0;
+
         throw error;
     }
 
 
-    const expectedStatuses =
+   const expectedStatuses =
     method === "PUT"
         ? [202]
         : (
             path === "/totp/configuration" ||
-            path === "/totp/confirmation"
+            path === "/totp/confirmation" ||
+            path === "/email/configuration"
         )
             ? [200, 202]
             : [200];
@@ -3028,6 +3032,50 @@ async function activateAdminTotp(
         "/totp/activation",
         "POST",
         {
+            challenge_token:
+                challengeToken,
+
+            code:
+                code
+        }
+    );
+}
+/* ==========================================================
+   DEMANDE DE RETOUR À LA DOUBLE AUTHENTIFICATION PAR EMAIL
+========================================================== */
+
+async function requestAdminEmailConfiguration(
+    motDePasseActuel
+)
+{
+    return await requestAdminAccountSecurity(
+        "/email/configuration",
+        "POST",
+        {
+            mot_de_passe_actuel:
+                motDePasseActuel
+        }
+    );
+}
+
+
+/* ==========================================================
+   ACTIVATION DE LA DOUBLE AUTHENTIFICATION PAR EMAIL
+========================================================== */
+
+async function activateAdminEmail(
+    motDePasseActuel,
+    challengeToken,
+    code
+)
+{
+    return await requestAdminAccountSecurity(
+        "/email/activation",
+        "POST",
+        {
+            mot_de_passe_actuel:
+                motDePasseActuel,
+
             challenge_token:
                 challengeToken,
 

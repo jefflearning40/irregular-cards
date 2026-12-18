@@ -6040,22 +6040,24 @@ const adminAccountTotpStatus =
 const adminAccountTotpButton =
     document.getElementById("admin-account-totp-button");
 
+let adminAccountTwoFactorMethod = null;
+
 
 async function refreshAdminTwoFactorStatus()
 {
     const sessionToken = apiToken;
+
+    adminAccountTwoFactorMethod = null;
 
     adminAccountTotpButton.disabled = true;
 
     adminAccountTotpStatus.textContent =
         "VERIFICATION EN COURS...";
 
-
     try
     {
         const data =
             await getAdminTwoFactorStatus();
-
 
         if (
             apiToken !== sessionToken ||
@@ -6065,23 +6067,29 @@ async function refreshAdminTwoFactorStatus()
             return;
         }
 
-
-        if (data.totp_configure)
+        if (data.est_active && data.methode === "totp")
         {
+            adminAccountTwoFactorMethod = "totp";
+
             adminAccountTotpStatus.textContent =
                 "CONFIGUREE";
-        }
-        else if (
-    data.est_active &&
-    data.methode === "email"
-)
-{
-    adminAccountTotpStatus.textContent =
-        "NON CONFIGUREE (2FA PAR EMAIL ACTIVE)";
 
-    adminAccountTotpButton.disabled =
-        false;
-}
+            adminAccountTotpButton.disabled = false;
+        }
+        else if (data.est_active && data.methode === "email")
+        {
+            adminAccountTwoFactorMethod = "email";
+
+            adminAccountTotpStatus.textContent =
+                "NON CONFIGUREE (2FA PAR EMAIL ACTIVE)";
+
+            adminAccountTotpButton.disabled = false;
+        }
+        else
+        {
+            adminAccountTotpStatus.textContent =
+                "NON CONFIGUREE";
+        }
     }
     catch (error)
     {
@@ -6131,6 +6139,9 @@ adminAccountStatusObserver.observe(
 const adminAccountTotpModal =
     document.getElementById("admin-account-totp-modal");
 
+const adminAccountTotpTitle =
+    document.getElementById("admin-account-totp-title");
+
 const adminAccountTotpForm =
     document.getElementById("admin-account-totp-form");
 
@@ -6175,7 +6186,7 @@ const adminAccountTotpConfirm =
 
 
 /* ==========================================================
-   MON COMPTE — ÉTAT DE LA CONFIGURATION TOTP
+   MON COMPTE — ÉTAT DE LA CONFIGURATION 2FA
 ========================================================== */
 
 let adminAccountTotpStep = 1;
@@ -6189,6 +6200,8 @@ let adminAccountTotpExpiration = 0;
 let adminAccountTotpBusy = false;
 
 let adminAccountTotpSessionToken = null;
+
+let adminAccountTargetMethod = null;
 
 
 /* ==========================================================
@@ -6227,6 +6240,8 @@ function stopAdminAccountTotpCountdown()
     adminAccountTotpCountdown.hidden = true;
 
     adminAccountTotpInformation.hidden = true;
+
+    stopAdminAccountTotpRetryCountdown();
 }
 
 
@@ -6259,11 +6274,15 @@ function updateAdminAccountTotpCountdown()
 
         adminAccountTotpChallengeToken = null;
 
+        adminAccountTotpPassword.value = "";
+
         adminAccountTotpEmailCode.value = "";
 
         adminAccountTotpSecret.value = "";
 
         adminAccountTotpCode.value = "";
+
+        adminAccountTotpPassword.disabled = true;
 
         adminAccountTotpEmailCode.disabled = true;
 
@@ -6322,6 +6341,8 @@ function resetAdminAccountTotpModal()
 
     adminAccountTotpSessionToken = null;
 
+    adminAccountTargetMethod = null;
+
     adminAccountTotpBusy = false;
 
     adminAccountTotpPasswordField.hidden = false;
@@ -6368,6 +6389,7 @@ function openAdminAccountTotpModal()
         adminAccountTotpButton.disabled ||
         currentRole !== "administrateur" ||
         !apiToken ||
+        !adminAccountTwoFactorMethod ||
         adminAccountTotpModal.open
     )
     {
@@ -6378,6 +6400,16 @@ function openAdminAccountTotpModal()
 
     adminAccountTotpSessionToken =
         apiToken;
+
+    adminAccountTargetMethod =
+        adminAccountTwoFactorMethod === "totp"
+            ? "email"
+            : "totp";
+
+    adminAccountTotpTitle.textContent =
+        adminAccountTargetMethod === "email"
+            ? "Retour à l'authentification par e-mail"
+            : "Configuration du TOTP de connexion";
 
     adminAccountTotpModal.showModal();
 
@@ -6403,7 +6435,7 @@ function closeAdminAccountTotpModal()
 
 
 /* ==========================================================
-   BOUTON DE CONFIGURATION TOTP
+   BOUTON DE CHANGEMENT DE MÉTHODE 2FA
 ========================================================== */
 
 adminAccountTotpButton.addEventListener(
@@ -6413,7 +6445,7 @@ adminAccountTotpButton.addEventListener(
 
 
 /* ==========================================================
-   ANNULATION DE LA CONFIGURATION TOTP
+   ANNULATION DE LA CONFIGURATION
 ========================================================== */
 
 adminAccountTotpCancel.addEventListener(
@@ -6434,7 +6466,7 @@ adminAccountTotpModal.addEventListener(
 
 
 /* ==========================================================
-   VALIDATION DES ÉTAPES DE CONFIGURATION TOTP
+   VALIDATION DES ÉTAPES DE CONFIGURATION 2FA
 ========================================================== */
 
 adminAccountTotpForm.addEventListener(
@@ -6487,9 +6519,13 @@ adminAccountTotpForm.addEventListener(
             if (adminAccountTotpStep === 1)
             {
                 const result =
-                    await requestAdminTotpConfiguration(
-                        adminAccountTotpPassword.value
-                    );
+                    adminAccountTargetMethod === "email"
+                        ? await requestAdminEmailConfiguration(
+                            adminAccountTotpPassword.value
+                        )
+                        : await requestAdminTotpConfiguration(
+                            adminAccountTotpPassword.value
+                        );
 
                 if (
                     apiToken !== sessionToken ||
@@ -6518,8 +6554,25 @@ adminAccountTotpForm.addEventListener(
 
                 adminAccountTotpStep = 2;
 
-                adminAccountTotpDescription.textContent =
-                    "Saisissez le code de confirmation reçu par e-mail.";
+                if (adminAccountTargetMethod === "email")
+                {
+                    adminAccountTotpPasswordField.hidden = false;
+
+                    adminAccountTotpPassword.disabled = false;
+
+                    adminAccountTotpPassword.required = true;
+
+                    adminAccountTotpDescription.textContent =
+                        "Saisissez votre mot de passe actuel et le code reçu par e-mail.";
+
+                    adminAccountTotpConfirm.textContent =
+                        "ACTIVER L'AUTHENTIFICATION PAR EMAIL";
+                }
+                else
+                {
+                    adminAccountTotpDescription.textContent =
+                        "Saisissez le code de confirmation reçu par e-mail.";
+                }
 
                 setAdminAccountTotpMessage(
                     result.message
@@ -6529,7 +6582,14 @@ adminAccountTotpForm.addEventListener(
                     result.expires_in
                 );
 
-                adminAccountTotpEmailCode.focus();
+                if (adminAccountTargetMethod === "email")
+                {
+                    adminAccountTotpPassword.focus();
+                }
+                else
+                {
+                    adminAccountTotpEmailCode.focus();
+                }
             }
 
 
@@ -6539,6 +6599,52 @@ adminAccountTotpForm.addEventListener(
 
             else if (adminAccountTotpStep === 2)
             {
+                /* ==============================================
+                   RETOUR À L'AUTHENTIFICATION PAR EMAIL
+                ============================================== */
+
+                if (adminAccountTargetMethod === "email")
+                {
+                    const result =
+                        await activateAdminEmail(
+                            adminAccountTotpPassword.value,
+                            adminAccountTotpChallengeToken,
+                            adminAccountTotpEmailCode.value.trim()
+                        );
+
+                    if (
+                        apiToken !== sessionToken ||
+                        !adminAccountTotpModal.open
+                    )
+                    {
+                        return;
+                    }
+
+                    adminAccountTotpBusy = false;
+
+                    closeAdminAccountTotpModal();
+
+                    adminAccountTwoFactorMethod = "email";
+
+                    adminAccountTotpStatus.textContent =
+                        "NON CONFIGUREE (2FA PAR EMAIL ACTIVE)";
+
+                    adminAccountTotpButton.disabled = true;
+
+                    openAdminAccountSuccessModal(
+                        "Votre double authentification par e-mail a été activée avec succès.",
+                        true,
+                        result.notification_email
+                    );
+
+                    return;
+                }
+
+
+                /* ==============================================
+                   POURSUITE DE LA CONFIGURATION TOTP
+                ============================================== */
+
                 const result =
                     await confirmAdminTotpConfiguration(
                         adminAccountTotpChallengeToken,
@@ -6617,6 +6723,8 @@ adminAccountTotpForm.addEventListener(
 
                 closeAdminAccountTotpModal();
 
+                adminAccountTwoFactorMethod = "totp";
+
                 adminAccountTotpStatus.textContent =
                     "CONFIGUREE";
 
@@ -6639,6 +6747,21 @@ adminAccountTotpForm.addEventListener(
                 return;
             }
 
+                       if (
+                adminAccountTotpStep === 1 &&
+                error.status === 429 &&
+                error.retry_after > 0
+            )
+            {
+                adminAccountTotpPassword.value = "";
+
+                startAdminAccountTotpRetryCountdown(
+                    error.retry_after
+                );
+
+                return;
+            }
+
             setAdminAccountTotpMessage(
                 error.message,
                 true
@@ -6654,7 +6777,16 @@ adminAccountTotpForm.addEventListener(
             {
                 adminAccountTotpEmailCode.value = "";
 
-                adminAccountTotpEmailCode.focus();
+                if (adminAccountTargetMethod === "email")
+                {
+                    adminAccountTotpPassword.value = "";
+
+                    adminAccountTotpPassword.focus();
+                }
+                else
+                {
+                    adminAccountTotpEmailCode.focus();
+                }
             }
             else
             {
@@ -6672,11 +6804,18 @@ adminAccountTotpForm.addEventListener(
 
                 adminAccountTotpChallengeToken = null;
 
+                adminAccountTotpPassword.value = "";
+
                 adminAccountTotpSecret.value = "";
 
                 adminAccountTotpEmailCode.disabled = true;
 
                 adminAccountTotpCode.disabled = true;
+
+                if (adminAccountTotpStep !== 1)
+                {
+                    adminAccountTotpPassword.disabled = true;
+                }
             }
 
             if (
@@ -6708,11 +6847,14 @@ adminAccountTotpForm.addEventListener(
             {
                 adminAccountTotpCancel.disabled = false;
 
-                adminAccountTotpConfirm.disabled =
-                    adminAccountTotpStep !== 1 &&
+                              adminAccountTotpConfirm.disabled =
+                    Date.now() < adminAccountTotpRetryExpiration ||
                     (
-                        !adminAccountTotpChallengeToken ||
-                        Date.now() >= adminAccountTotpExpiration
+                        adminAccountTotpStep !== 1 &&
+                        (
+                            !adminAccountTotpChallengeToken ||
+                            Date.now() >= adminAccountTotpExpiration
+                        )
                     );
             }
         }
@@ -6732,6 +6874,89 @@ document.getElementById(
     {
         adminAccountTotpBusy = false;
 
+        adminAccountTwoFactorMethod = null;
+
         closeAdminAccountTotpModal();
     }
 );
+/* ==========================================================
+   MON COMPTE — DÉLAI AVANT UNE NOUVELLE DEMANDE
+========================================================== */
+
+let adminAccountTotpRetryTimer = null;
+
+let adminAccountTotpRetryExpiration = 0;
+
+
+/* ==========================================================
+   ARRÊT DU DÉCOMPTE DES SECONDES
+========================================================== */
+
+function stopAdminAccountTotpRetryCountdown()
+{
+    clearInterval(adminAccountTotpRetryTimer);
+
+    adminAccountTotpRetryTimer = null;
+
+    adminAccountTotpRetryExpiration = 0;
+}
+
+
+/* ==========================================================
+   ACTUALISATION DU DÉCOMPTE DES SECONDES
+========================================================== */
+
+function updateAdminAccountTotpRetryCountdown()
+{
+    const remaining =
+        Math.max(
+            0,
+            Math.ceil(
+                (adminAccountTotpRetryExpiration - Date.now()) / 1000
+            )
+        );
+
+    if (remaining === 0)
+    {
+        stopAdminAccountTotpRetryCountdown();
+
+        setAdminAccountTotpMessage("");
+
+        adminAccountTotpConfirm.disabled =
+            adminAccountTotpBusy;
+
+        adminAccountTotpPassword.focus();
+
+        return;
+    }
+
+    adminAccountTotpConfirm.disabled = true;
+
+    setAdminAccountTotpMessage(
+        `Attendez ${remaining} seconde${remaining > 1 ? "s" : ""} avant une nouvelle demande.`,
+        true
+    );
+}
+
+
+/* ==========================================================
+   DÉMARRAGE DU DÉCOMPTE DES SECONDES
+========================================================== */
+
+function startAdminAccountTotpRetryCountdown(
+    duration
+)
+{
+    stopAdminAccountTotpRetryCountdown();
+
+    adminAccountTotpRetryExpiration =
+        Date.now() + Number(duration) * 1000;
+
+    adminAccountTotpRetryTimer =
+        setInterval(
+            updateAdminAccountTotpRetryCountdown,
+            1000
+        );
+
+    updateAdminAccountTotpRetryCountdown();
+}

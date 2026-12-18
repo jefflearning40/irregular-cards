@@ -45,11 +45,16 @@ const mailTransporter = nodemailer.createTransport({
    ERREURS DE SÉCURITÉ
 ========================================================== */
 
-function securityError(message, status)
+function securityError(message, status, retryAfter = null)
 {
     const error = new Error(message);
 
     error.status = status;
+
+    if (retryAfter !== null)
+    {
+        error.retry_after = retryAfter;
+    }
 
     return error;
 }
@@ -293,7 +298,25 @@ async function getAccountSecurity(connection, adminId)
                     date_derniere_demande IS NOT NULL
                     AND date_derniere_demande >
                         DATE_SUB(NOW(), INTERVAL 60 SECOND)
-                ) AS demande_recente
+               ) AS demande_recente,
+
+GREATEST(
+    0,
+    LEAST(
+        60,
+        COALESCE(
+            TIMESTAMPDIFF(
+                SECOND,
+                NOW(),
+                DATE_ADD(
+                    date_derniere_demande,
+                    INTERVAL 60 SECOND
+                )
+            ),
+            0
+        )
+    )
+) AS secondes_restantes
 
             FROM securite_compte_admin
 
@@ -553,13 +576,14 @@ async function beginAccountSecurity(
 
             checkSecurityBlock(security);
 
-            if (security.demande_recente)
-            {
-                throw securityError(
-                    "Attends 60 secondes avant une nouvelle demande.",
-                    429
-                );
-            }
+           if (security.demande_recente)
+{
+    throw securityError(
+        "Attends avant une nouvelle demande.",
+        429,
+        Number(security.secondes_restantes)
+    );
+}
 
             const passwordValid =
                 await bcrypt.compare(
@@ -1136,13 +1160,14 @@ async function beginAdminTotpConfiguration(request)
 
         checkSecurityBlock(security);
 
-        if (security.demande_recente)
-        {
-            throw securityError(
-                "Attends 60 secondes avant une nouvelle demande.",
-                429
-            );
-        }
+       if (security.demande_recente)
+{
+    throw securityError(
+        "Attends avant une nouvelle demande.",
+        429,
+        Number(security.secondes_restantes)
+    );
+}
 
         if (!await bcrypt.compare(password, admin.mot_de_passe))
         {
@@ -1565,6 +1590,84 @@ async function activateAdminTotpConfiguration(request)
 }
 
 /* ==========================================================
+   RETOUR À LA DOUBLE AUTHENTIFICATION PAR EMAIL
+========================================================== */
+
+async function beginAdminEmailConfiguration(request)
+{
+    return await beginAccountSecurity(
+        request,
+        "modification_2fa",
+        {
+            methode: "email"
+        }
+    );
+}
+
+
+/* ==========================================================
+   ACTIVATION DE LA DOUBLE AUTHENTIFICATION PAR EMAIL
+========================================================== */
+
+async function activateAdminEmailConfiguration(request)
+{
+    return await confirmAccountSecurity(
+        request,
+        "modification_2fa",
+        {
+            methode: "email"
+        },
+        async (connection, admin) =>
+        {
+            const configuration =
+                await getAdminTotpConfiguration(
+                    connection,
+                    admin.id
+                );
+
+            if (
+                !configuration ||
+                Number(configuration.est_active) !== 1 ||
+                configuration.methode !== "totp"
+            )
+            {
+                throw securityError(
+                    "La double authentification TOTP doit être active.",
+                    409
+                );
+            }
+
+            await connection.query(
+                `
+                    UPDATE authentification_2fa
+
+                    SET methode = 'email',
+                        secret_chiffre = NULL,
+                        est_active = 1,
+                        date_activation = NOW()
+
+                    WHERE utilisateur_type = 'administrateur'
+                      AND utilisateur_id = ?
+                `,
+                [admin.id]
+            );
+
+            await revokeAdministratorSessions(
+                connection,
+                admin.id
+            );
+
+            return {
+                message:
+                    "Double authentification par e-mail activée.",
+
+                reconnexion_requise: true
+            };
+        }
+    );
+}
+
+/* ==========================================================
    EXPORTS
 ========================================================== */
 
@@ -1573,5 +1676,7 @@ module.exports = {
     confirmAccountSecurity,
     beginAdminTotpConfiguration,
     prepareAdminTotpConfiguration,
-    activateAdminTotpConfiguration
+    activateAdminTotpConfiguration,
+    beginAdminEmailConfiguration,
+    activateAdminEmailConfiguration
 };
