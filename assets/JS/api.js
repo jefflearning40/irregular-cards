@@ -3084,3 +3084,296 @@ async function activateAdminEmail(
         }
     );
 }
+/* ==========================================================
+   SÉCURITÉ DES LICENCES — REQUÊTE API
+========================================================== */
+
+async function requestAdminLicenseSecurity(
+    path,
+    payload
+)
+{
+    if (
+        !apiToken ||
+        currentRole !== "administrateur"
+    )
+    {
+        throw new Error(
+            "Session administrateur invalide"
+        );
+    }
+
+
+    let response;
+
+
+    try
+    {
+        response = await fetch(
+            `${API_URL}/administrateur/licences${path}`,
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${apiToken}`
+                },
+
+                cache: "no-store",
+
+                body: JSON.stringify(payload)
+            }
+        );
+    }
+    catch (error)
+    {
+        throw new Error(
+            "Serveur indisponible"
+        );
+    }
+
+
+    let data;
+
+
+    try
+    {
+        data = await response.json();
+    }
+    catch (error)
+    {
+        throw new Error(
+            "Réponse du serveur invalide"
+        );
+    }
+
+
+    if (!response.ok)
+    {
+        const error = new Error(
+            data.error ||
+            "Impossible de poursuivre cette opération."
+        );
+
+        error.status =
+            response.status;
+
+        error.retry_after =
+            Number(data.retry_after) || 0;
+
+        throw error;
+    }
+
+
+    return data;
+}
+
+
+/* ==========================================================
+   DEMANDE D'AUTORISATION DE GÉNÉRATION DES LICENCES
+========================================================== */
+
+async function authorizeAdminLicenseGeneration(
+    produitId,
+    professeurId,
+    typeLicence,
+    quantite,
+    periodicite,
+    code
+)
+{
+    return await requestAdminLicenseSecurity(
+        "/securite/autorisation",
+        {
+            produit_id:
+                Number(produitId),
+
+            professeur_id:
+                Number(professeurId),
+
+            type_licence:
+                typeLicence,
+
+            quantite:
+                Number(quantite),
+
+            periodicite:
+                periodicite,
+
+            code:
+                code
+        }
+    );
+}
+
+
+/* ==========================================================
+   GÉNÉRATION ADMINISTRATIVE DES LICENCES
+========================================================== */
+
+async function generateAdminLicenses(
+    produitId,
+    professeurId,
+    typeLicence,
+    quantite,
+    periodicite,
+    authorizationToken
+)
+{
+    return await requestAdminLicenseSecurity(
+        "",
+        {
+            produit_id:
+                Number(produitId),
+
+            professeur_id:
+                Number(professeurId),
+
+            type_licence:
+                typeLicence,
+
+            quantite:
+                Number(quantite),
+
+            periodicite:
+                periodicite,
+
+            authorization_token:
+                authorizationToken
+        }
+    );
+}
+/* ==========================================================
+   STATUT DE LA SÉCURITÉ DE GÉNÉRATION DES LICENCES
+========================================================== */
+
+async function getAdminLicenseSecurityStatus()
+{
+    if (
+        !apiToken ||
+        currentRole !== "administrateur"
+    )
+    {
+        throw new Error(
+            "Session administrateur invalide"
+        );
+    }
+
+
+    let response;
+
+
+    try
+    {
+        response = await fetch(
+            `${API_URL}/administrateur/licences/securite/statut`,
+            {
+                method: "GET",
+
+                headers: {
+                    "Authorization": `Bearer ${apiToken}`
+                },
+
+                cache: "no-store"
+            }
+        );
+    }
+    catch (error)
+    {
+        throw new Error(
+            "Serveur indisponible"
+        );
+    }
+
+
+    let data;
+
+
+    try
+    {
+        data = await response.json();
+    }
+    catch (error)
+    {
+        throw new Error(
+            "Réponse du serveur invalide"
+        );
+    }
+
+
+    if (!response.ok)
+    {
+        const error = new Error(
+            data.error ||
+            "Impossible de récupérer le statut de sécurité des licences."
+        );
+
+        error.status =
+            response.status;
+
+        throw error;
+    }
+
+
+    return data;
+}
+/* ==========================================================
+   DEMANDE DE CONFIGURATION DE LA SÉCURITÉ DES LICENCES
+========================================================== */
+
+async function requestAdminLicenseSecurityConfiguration(
+    motDePasseActuel
+)
+{
+    return await requestAdminLicenseSecurity(
+        "/securite/configuration",
+        {
+            mot_de_passe:
+                motDePasseActuel
+        }
+    );
+}
+
+
+/* ==========================================================
+   VÉRIFICATION DU CODE EMAIL DE CONFIGURATION DES LICENCES
+========================================================== */
+
+async function confirmAdminLicenseSecurityEmail(
+    challengeToken,
+    code
+)
+{
+    return await requestAdminLicenseSecurity(
+        "/securite/verification-email",
+        {
+            challenge_token:
+                challengeToken,
+
+            code:
+                code
+        }
+    );
+}
+
+
+/* ==========================================================
+   ACTIVATION DE LA PROTECTION TOTP DES LICENCES
+========================================================== */
+
+async function activateAdminLicenseSecurity(
+    challengeToken,
+    code
+)
+{
+    return await requestAdminLicenseSecurity(
+        "/securite/activation",
+        {
+            challenge_token:
+                challengeToken,
+
+            code:
+                code
+        }
+    );
+}

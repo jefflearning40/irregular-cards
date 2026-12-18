@@ -284,9 +284,10 @@ router.post(
     requireAdmin,
     async (request, response) =>
     {
-        const {
+               const {
             produit_id,
             professeur_id,
+            type_licence = "eleve",
             quantite,
             periodicite
         } = request.body || {};
@@ -531,6 +532,7 @@ router.post(
                             INSERT INTO licence
                             (
                                 produit_id,
+                                type_licence,
                                 administrateur_id,
                                 professeur_id,
                                 eleve_id,
@@ -545,6 +547,7 @@ router.post(
                                 ?,
                                 ?,
                                 ?,
+                                ?,
                                 NULL,
                                 NULL,
                                 'administrative',
@@ -554,6 +557,7 @@ router.post(
                         `,
                         [
                             produit_id,
+                            type_licence,
                             administrateurId,
                             professeur_id,
                             periodicite
@@ -663,7 +667,7 @@ router.post(
             connection = null;
 
 
-            /* ==============================================
+                      /* ==============================================
                PRÉPARATION DE LA RÉPONSE
             ============================================== */
 
@@ -679,6 +683,9 @@ router.post(
 
                 professeur:
                     professeur,
+
+                type_licence:
+                    type_licence,
 
                 periodicite:
                     periodicite,

@@ -6,7 +6,6 @@
 
 const crypto = require("node:crypto");
 const bcrypt = require("bcrypt");
-const qrcode = require("qrcode");
 const nodemailer = require("nodemailer");
 
 const database = require("../database");
@@ -1084,25 +1083,10 @@ async function verifyLicenseConfigurationEmail(request)
                     }
                 );
 
-            const issuer =
-                "Irregular Cards - Licences";
-
-            const label =
-                `${issuer}:${admin.email}`;
-
-            const uri =
-                `otpauth://totp/${encodeURIComponent(label)}` +
-                `?secret=${secret}` +
-                `&issuer=${encodeURIComponent(issuer)}` +
-                "&algorithm=SHA1&digits=6&period=30";
-
-            const qrCode =
-                await qrcode.toDataURL(uri);
-
-            return {
+                        return {
                 valid: true,
                 challenge_token: totpChallenge.token,
-                qr_code: qrCode
+                secret: secret
             };
         }
     );
@@ -1123,17 +1107,17 @@ async function verifyLicenseConfigurationEmail(request)
         );
     }
 
-    return {
+       return {
         message:
-            "Scannez le QR code avec votre application Authenticator.",
+            "Votre clé de configuration TOTP est disponible.",
 
         method: "totp",
 
         challenge_token:
             result.challenge_token,
 
-        qr_code:
-            result.qr_code,
+        secret:
+            result.secret,
 
         expires_in: 300
     };
@@ -1405,6 +1389,7 @@ function validateGenerationData(data)
     const {
         produit_id,
         professeur_id,
+        type_licence = "eleve",
         quantite,
         periodicite
     } = data || {};
@@ -1418,6 +1403,16 @@ function validateGenerationData(data)
     {
         throw securityError(
             "Produit ou professeur invalide.",
+            400
+        );
+    }
+
+    if (
+        !["eleve", "pro"].includes(type_licence)
+    )
+    {
+        throw securityError(
+            "Le type de licence doit être eleve ou pro.",
             400
         );
     }
@@ -1447,6 +1442,7 @@ function validateGenerationData(data)
     return {
         produit_id,
         professeur_id,
+        type_licence,
         quantite,
         periodicite
     };
@@ -1657,8 +1653,11 @@ async function consumeLicenseGenerationAuthorization(
         storedData.produit_id !==
             operationData.produit_id ||
 
-        storedData.professeur_id !==
+               storedData.professeur_id !==
             operationData.professeur_id ||
+
+        storedData.type_licence !==
+            operationData.type_licence ||
 
         storedData.quantite !==
             operationData.quantite ||
@@ -1731,6 +1730,8 @@ async function sendLicenseGenerationNotification(
 
             `Professeur : ${generationData.professeur.prenom} ` +
             `${generationData.professeur.nom}\n` +
+
+                       `Type de licence : ${generationData.type_licence === "pro" ? "PRO" : "ÉLÈVE"}\n` +
 
             `Nombre de licences : ${generationData.nombre_licences}\n` +
 

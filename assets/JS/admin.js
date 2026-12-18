@@ -6121,7 +6121,8 @@ const adminAccountStatusObserver =
         )
         {
             refreshAdminTwoFactorStatus();
-        }
+
+            refreshAdminLicenseSecurityStatus();        }
     });
 
 
@@ -6960,3 +6961,782 @@ function startAdminAccountTotpRetryCountdown(
 
     updateAdminAccountTotpRetryCountdown();
 }
+/* ==========================================================
+   GÉNÉRATION ADMINISTRATIVE DES LICENCES
+========================================================== */
+
+const adminLicenseCreateForm =
+    document.getElementById("admin-license-create-form");
+
+const adminLicenseCreateButton =
+    document.getElementById("admin-license-create-button");
+
+const adminLicenseCreateMessage =
+    document.getElementById("admin-license-create-message");
+
+
+adminLicenseCreateForm.addEventListener(
+    "submit",
+    async (event) =>
+    {
+        event.preventDefault();
+
+
+        if (adminLicenseCreateButton.disabled)
+        {
+            return;
+        }
+
+
+        const produitId =
+            Number(
+                document.getElementById(
+                    "admin-license-product"
+                ).value
+            );
+
+        const professeurId =
+            Number(
+                document.getElementById(
+                    "admin-license-teacher"
+                ).value
+            );
+
+        const typeLicence =
+            document.getElementById(
+                "admin-license-type"
+            ).value;
+
+        const quantite =
+            Number(
+                document.getElementById(
+                    "admin-license-quantity"
+                ).value
+            );
+
+        const periodicite =
+            document.getElementById(
+                "admin-license-periodicity"
+            ).value;
+
+        const securityCodeInput =
+            document.getElementById(
+                "admin-license-security-code"
+            );
+
+        const code =
+            securityCodeInput.value.trim();
+
+
+        adminLicenseCreateMessage.textContent = "";
+
+
+        if (
+            !Number.isInteger(produitId) ||
+            produitId <= 0 ||
+            !Number.isInteger(professeurId) ||
+            professeurId <= 0
+        )
+        {
+            adminLicenseCreateMessage.textContent =
+                "Sélectionne un produit et un professeur.";
+
+            return;
+        }
+
+
+        if (
+            !["eleve", "pro"].includes(typeLicence)
+        )
+        {
+            adminLicenseCreateMessage.textContent =
+                "Type de licence invalide.";
+
+            return;
+        }
+
+
+        if (
+            !Number.isInteger(quantite) ||
+            quantite < 1 ||
+            quantite > 100
+        )
+        {
+            adminLicenseCreateMessage.textContent =
+                "Le nombre de licences doit être compris entre 1 et 100.";
+
+            return;
+        }
+
+
+        if (
+            !["mensuelle", "annuelle"].includes(periodicite)
+        )
+        {
+            adminLicenseCreateMessage.textContent =
+                "Périodicité invalide.";
+
+            return;
+        }
+
+
+        if (!/^\d{6}$/.test(code))
+        {
+            adminLicenseCreateMessage.textContent =
+                "Le code de sécurité doit contenir 6 chiffres.";
+
+            return;
+        }
+
+
+        adminLicenseCreateButton.disabled = true;
+
+        securityCodeInput.value = "";
+
+
+        try
+        {
+            adminLicenseCreateMessage.textContent =
+                "Vérification de l'autorisation de génération...";
+
+
+            const authorization =
+                await authorizeAdminLicenseGeneration(
+                    produitId,
+                    professeurId,
+                    typeLicence,
+                    quantite,
+                    periodicite,
+                    code
+                );
+
+
+            if (
+                !authorization.authorization_token
+            )
+            {
+                throw new Error(
+                    "Autorisation de génération invalide."
+                );
+            }
+
+
+            adminLicenseCreateMessage.textContent =
+                "Génération des licences en cours...";
+
+
+            const result =
+                await generateAdminLicenses(
+                    produitId,
+                    professeurId,
+                    typeLicence,
+                    quantite,
+                    periodicite,
+                    authorization.authorization_token
+                );
+
+
+            adminLicenseCreateForm.reset();
+
+
+            adminLicenseCreateMessage.textContent =
+                result.message;
+
+
+            if (result.avertissement)
+            {
+                adminLicenseCreateMessage.textContent +=
+                    " — " + result.avertissement;
+            }
+        }
+        catch (error)
+        {
+            adminLicenseCreateMessage.textContent =
+                error.message;
+        }
+        finally
+        {
+            adminLicenseCreateButton.disabled = false;
+        }
+    }
+);
+/* ==========================================================
+   MON COMPTE — STATUT DE LA SÉCURITÉ DES LICENCES
+========================================================== */
+
+async function refreshAdminLicenseSecurityStatus()
+{
+    const status =
+        document.getElementById(
+            "admin-license-security-status"
+        );
+
+    const button =
+        document.getElementById(
+            "admin-license-security-configure-button"
+        );
+
+
+    const sessionToken = apiToken;
+
+
+    button.disabled = true;
+
+    status.textContent =
+        "VERIFICATION EN COURS...";
+
+
+    try
+    {
+        const data =
+            await getAdminLicenseSecurityStatus();
+
+
+        if (
+            apiToken !== sessionToken ||
+            currentRole !== "administrateur"
+        )
+        {
+            return;
+        }
+
+
+        if (data.est_bloque)
+        {
+            status.textContent =
+                "TEMPORAIREMENT BLOQUEE";
+        }
+        else if (data.est_active)
+        {
+            status.textContent =
+                "CONFIGUREE";
+        }
+               else
+        {
+            status.textContent =
+                "NON CONFIGUREE";
+
+            button.disabled =
+                false;
+        }
+    }
+    catch (error)
+    {
+        if (apiToken !== sessionToken)
+        {
+            return;
+        }
+
+
+        status.textContent =
+            "STATUT INDISPONIBLE";
+    }
+}
+/* ==========================================================
+   MODALE DE CONFIGURATION DE LA SÉCURITÉ DES LICENCES
+========================================================== */
+
+const adminLicenseSecurityModal =
+    document.getElementById("admin-license-security-modal");
+
+const adminLicenseSecurityConfigureButton =
+    document.getElementById("admin-license-security-configure-button");
+
+const adminLicenseSecurityForm =
+    document.getElementById("admin-license-security-form");
+
+const adminLicenseSecurityDescription =
+    document.getElementById("admin-license-security-description");
+
+const adminLicenseSecurityPasswordField =
+    document.getElementById("admin-license-security-password-field");
+
+const adminLicenseSecurityPassword =
+    document.getElementById("admin-license-security-password");
+
+const adminLicenseSecurityEmailField =
+    document.getElementById("admin-license-security-email-field");
+
+const adminLicenseSecurityEmailCode =
+    document.getElementById("admin-license-security-email-code");
+
+const adminLicenseSecurityConfiguration =
+    document.getElementById("admin-license-security-configuration");
+
+const adminLicenseSecuritySecret =
+    document.getElementById("admin-license-security-secret");
+
+const adminLicenseSecurityTotpCode =
+    document.getElementById("admin-license-security-totp-code");
+
+const adminLicenseSecurityInformation =
+    document.getElementById("admin-license-security-information");
+
+const adminLicenseSecurityCountdown =
+    document.getElementById("admin-license-security-countdown");
+
+const adminLicenseSecurityMessage =
+    document.getElementById("admin-license-security-message");
+
+const adminLicenseSecurityCancel =
+    document.getElementById("admin-license-security-cancel");
+
+const adminLicenseSecurityConfirm =
+    document.getElementById("admin-license-security-confirm");
+
+
+/* ==========================================================
+   DONNÉES DE CONFIGURATION
+========================================================== */
+
+let adminLicenseSecurityStep = 1;
+
+let adminLicenseSecurityChallengeToken = null;
+
+let adminLicenseSecurityTimer = null;
+
+let adminLicenseSecurityExpiration = null;
+
+let adminLicenseSecuritySession = null;
+
+let adminLicenseSecurityBusy = false;
+
+
+/* ==========================================================
+   ARRÊT DU COMPTE À REBOURS
+========================================================== */
+
+function stopAdminLicenseSecurityCountdown()
+{
+    clearInterval(adminLicenseSecurityTimer);
+
+    adminLicenseSecurityTimer = null;
+
+    adminLicenseSecurityExpiration = null;
+
+    adminLicenseSecurityCountdown.textContent = "";
+
+    adminLicenseSecurityCountdown.hidden = true;
+
+    adminLicenseSecurityInformation.hidden = true;
+}
+
+
+/* ==========================================================
+   COMPTE À REBOURS DE CONFIGURATION
+========================================================== */
+
+function startAdminLicenseSecurityCountdown(seconds)
+{
+    stopAdminLicenseSecurityCountdown();
+
+    adminLicenseSecurityExpiration =
+        Date.now() + seconds * 1000;
+
+    adminLicenseSecurityCountdown.hidden = false;
+
+    adminLicenseSecurityInformation.hidden = false;
+
+    function updateCountdown()
+    {
+        const remaining = Math.max(
+            0,
+            Math.ceil(
+                (adminLicenseSecurityExpiration - Date.now()) / 1000
+            )
+        );
+
+        const minutes =
+            Math.floor(remaining / 60);
+
+        const secondsRemaining =
+            String(remaining % 60).padStart(2, "0");
+
+        adminLicenseSecurityCountdown.textContent =
+            `${minutes}:${secondsRemaining}`;
+
+        if (remaining === 0)
+        {
+            clearInterval(adminLicenseSecurityTimer);
+
+            adminLicenseSecurityTimer = null;
+
+            adminLicenseSecurityChallengeToken = null;
+
+            adminLicenseSecuritySecret.value = "";
+
+            adminLicenseSecurityConfirm.disabled = true;
+
+            adminLicenseSecurityMessage.textContent =
+                "Le délai est expiré. Annulez puis recommencez la configuration.";
+        }
+    }
+
+    adminLicenseSecurityTimer =
+        setInterval(updateCountdown, 1000);
+
+    updateCountdown();
+}
+
+
+/* ==========================================================
+   RÉINITIALISATION DE LA MODALE
+========================================================== */
+
+function resetAdminLicenseSecurityModal()
+{
+    stopAdminLicenseSecurityCountdown();
+
+    adminLicenseSecurityForm.reset();
+
+    adminLicenseSecurityStep = 1;
+
+    adminLicenseSecurityChallengeToken = null;
+
+    adminLicenseSecuritySession = null;
+
+    adminLicenseSecurityBusy = false;
+
+    adminLicenseSecurityPasswordField.hidden = false;
+
+    adminLicenseSecurityPassword.disabled = false;
+
+    adminLicenseSecurityPassword.required = true;
+
+    adminLicenseSecurityEmailField.hidden = true;
+
+    adminLicenseSecurityEmailCode.disabled = true;
+
+    adminLicenseSecurityEmailCode.required = false;
+
+    adminLicenseSecurityConfiguration.hidden = true;
+
+    adminLicenseSecuritySecret.value = "";
+
+    adminLicenseSecurityTotpCode.disabled = true;
+
+    adminLicenseSecurityTotpCode.required = false;
+
+    adminLicenseSecurityDescription.textContent =
+        "Saisissez votre mot de passe actuel.";
+
+    adminLicenseSecurityMessage.textContent = "";
+
+    adminLicenseSecurityConfirm.textContent =
+        "CONTINUER";
+
+    adminLicenseSecurityConfirm.disabled = false;
+
+    adminLicenseSecurityCancel.disabled = false;
+}
+
+
+/* ==========================================================
+   OUVERTURE DE LA MODALE
+========================================================== */
+
+adminLicenseSecurityConfigureButton.addEventListener(
+    "click",
+    () =>
+    {
+        if (!apiToken || currentRole !== "administrateur")
+        {
+            return;
+        }
+
+        resetAdminLicenseSecurityModal();
+
+        adminLicenseSecuritySession = apiToken;
+
+        adminLicenseSecurityModal.showModal();
+
+        adminLicenseSecurityPassword.focus();
+    }
+);
+
+
+/* ==========================================================
+   FERMETURE DE LA MODALE
+========================================================== */
+
+adminLicenseSecurityCancel.addEventListener(
+    "click",
+    () =>
+    {
+        if (!adminLicenseSecurityBusy)
+        {
+            adminLicenseSecurityModal.close();
+        }
+    }
+);
+
+adminLicenseSecurityModal.addEventListener(
+    "cancel",
+    (event) =>
+    {
+        if (adminLicenseSecurityBusy)
+        {
+            event.preventDefault();
+        }
+    }
+);
+
+adminLicenseSecurityModal.addEventListener(
+    "close",
+    () =>
+    {
+        resetAdminLicenseSecurityModal();
+
+        refreshAdminLicenseSecurityStatus();
+    }
+);
+
+
+/* ==========================================================
+   VALIDATION DES ÉTAPES DE CONFIGURATION
+========================================================== */
+
+adminLicenseSecurityForm.addEventListener(
+    "submit",
+    async (event) =>
+    {
+        event.preventDefault();
+
+        if (
+            adminLicenseSecurityBusy ||
+            adminLicenseSecurityConfirm.disabled ||
+            !apiToken ||
+            currentRole !== "administrateur" ||
+            apiToken !== adminLicenseSecuritySession
+        )
+        {
+            return;
+        }
+
+        const sessionToken = apiToken;
+
+        adminLicenseSecurityBusy = true;
+
+        adminLicenseSecurityConfirm.disabled = true;
+
+        adminLicenseSecurityCancel.disabled = true;
+
+        adminLicenseSecurityMessage.textContent =
+            "Vérification en cours...";
+
+        try
+        {
+            /* ==============================================
+               ÉTAPE 1 — MOT DE PASSE
+            ============================================== */
+
+            if (adminLicenseSecurityStep === 1)
+            {
+                const password =
+                    adminLicenseSecurityPassword.value;
+
+                adminLicenseSecurityPassword.value = "";
+
+                const data =
+                    await requestAdminLicenseSecurityConfiguration(
+                        password
+                    );
+
+                if (
+                    apiToken !== sessionToken ||
+                    !adminLicenseSecurityModal.open
+                )
+                {
+                    return;
+                }
+
+                adminLicenseSecurityChallengeToken =
+                    data.challenge_token;
+
+                adminLicenseSecurityStep = 2;
+
+                adminLicenseSecurityPasswordField.hidden = true;
+
+                adminLicenseSecurityPassword.disabled = true;
+
+                adminLicenseSecurityPassword.required = false;
+
+                adminLicenseSecurityEmailField.hidden = false;
+
+                adminLicenseSecurityEmailCode.disabled = false;
+
+                adminLicenseSecurityEmailCode.required = true;
+
+                adminLicenseSecurityDescription.textContent =
+                    "Saisissez le code de sécurité reçu par e-mail.";
+
+                adminLicenseSecurityMessage.textContent =
+                    data.message;
+
+                startAdminLicenseSecurityCountdown(
+                    data.expires_in
+                );
+
+                adminLicenseSecurityEmailCode.focus();
+            }
+
+            /* ==============================================
+               ÉTAPE 2 — CODE REÇU PAR E-MAIL
+            ============================================== */
+
+            else if (adminLicenseSecurityStep === 2)
+            {
+                const code =
+                    adminLicenseSecurityEmailCode.value.trim();
+
+                adminLicenseSecurityEmailCode.value = "";
+
+                const data =
+                    await confirmAdminLicenseSecurityEmail(
+                        adminLicenseSecurityChallengeToken,
+                        code
+                    );
+
+                if (
+                    apiToken !== sessionToken ||
+                    !adminLicenseSecurityModal.open
+                )
+                {
+                    return;
+                }
+
+                adminLicenseSecurityChallengeToken =
+                    data.challenge_token;
+
+                adminLicenseSecurityStep = 3;
+
+                adminLicenseSecurityEmailField.hidden = true;
+
+                adminLicenseSecurityEmailCode.disabled = true;
+
+                adminLicenseSecurityEmailCode.required = false;
+
+                adminLicenseSecurityConfiguration.hidden = false;
+
+                adminLicenseSecuritySecret.value =
+                    data.secret;
+
+                adminLicenseSecurityTotpCode.disabled = false;
+
+                adminLicenseSecurityTotpCode.required = true;
+
+                adminLicenseSecurityDescription.textContent =
+                    "Configurez votre clé TOTP et saisissez le code à 6 chiffres.";
+
+                adminLicenseSecurityMessage.textContent =
+                    data.message;
+
+                adminLicenseSecurityConfirm.textContent =
+                    "ACTIVER";
+
+                startAdminLicenseSecurityCountdown(
+                    data.expires_in
+                );
+
+                adminLicenseSecurityTotpCode.focus();
+            }
+
+            /* ==============================================
+               ÉTAPE 3 — ACTIVATION TOTP
+            ============================================== */
+
+            else if (adminLicenseSecurityStep === 3)
+            {
+                const code =
+                    adminLicenseSecurityTotpCode.value.trim();
+
+                adminLicenseSecurityTotpCode.value = "";
+
+                const data =
+                    await activateAdminLicenseSecurity(
+                        adminLicenseSecurityChallengeToken,
+                        code
+                    );
+
+                if (
+                    apiToken !== sessionToken ||
+                    !adminLicenseSecurityModal.open
+                )
+                {
+                    return;
+                }
+
+                if (data.est_active !== true)
+                {
+                    throw new Error(
+                        "La protection des licences n'a pas été activée."
+                    );
+                }
+
+                stopAdminLicenseSecurityCountdown();
+
+                adminLicenseSecurityChallengeToken = null;
+
+                adminLicenseSecuritySecret.value = "";
+
+                adminLicenseSecurityConfiguration.hidden = true;
+
+                adminLicenseSecurityTotpCode.disabled = true;
+
+                adminLicenseSecurityTotpCode.required = false;
+
+                adminLicenseSecurityStep = 4;
+
+                adminLicenseSecurityDescription.textContent =
+                    "La sécurité des licences est maintenant active.";
+
+                adminLicenseSecurityMessage.textContent =
+                    data.message;
+
+                adminLicenseSecurityConfirm.hidden = true;
+
+                adminLicenseSecurityCancel.textContent =
+                    "FERMER";
+
+                await refreshAdminLicenseSecurityStatus();
+            }
+        }
+        catch (error)
+        {
+            if (
+                apiToken === sessionToken &&
+                adminLicenseSecurityModal.open
+            )
+            {
+                adminLicenseSecurityMessage.textContent =
+                    error.message;
+
+                if (error.status === 429)
+                {
+                    stopAdminLicenseSecurityCountdown();
+
+                    adminLicenseSecurityChallengeToken = null;
+
+                    adminLicenseSecuritySecret.value = "";
+
+                    adminLicenseSecurityStep = 0;
+                }
+            }
+        }
+        finally
+        {
+            adminLicenseSecurityBusy = false;
+
+            adminLicenseSecurityCancel.disabled = false;
+
+            adminLicenseSecurityConfirm.disabled =
+                apiToken !== sessionToken ||
+                adminLicenseSecurityStep === 0 ||
+                adminLicenseSecurityStep === 4 ||
+                (
+                    adminLicenseSecurityStep > 1 &&
+                    !adminLicenseSecurityChallengeToken
+                );
+        }
+    }
+);

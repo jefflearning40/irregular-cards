@@ -2473,6 +2473,27 @@
 
             <div class="admin-license-field">
 
+                <label for="admin-license-type">
+                    Type de licence
+                </label>
+
+                <select
+                    id="admin-license-type"
+                    required
+                >
+                    <option value="eleve">
+                        Licence ÉLÈVE
+                    </option>
+
+                    <option value="pro">
+                        Licence PRO
+                    </option>
+                </select>
+
+            </div>
+
+            <div class="admin-license-field">
+
                 <label for="admin-license-quantity">
                     Nombre de licences
                 </label>
@@ -2490,15 +2511,38 @@
 
             <div class="admin-license-field">
 
-                <label for="admin-license-duration">
-                    Durée de validité (en jours)
+                <label for="admin-license-periodicity">
+                    Périodicité de la licence
+                </label>
+
+                <select
+                    id="admin-license-periodicity"
+                    required
+                >
+                    <option value="mensuelle">
+                        Mensuelle
+                    </option>
+
+                    <option value="annuelle" selected>
+                        Annuelle
+                    </option>
+                </select>
+
+            </div>
+
+            <div class="admin-license-field">
+
+                <label for="admin-license-security-code">
+                    Code de sécurité Authenticator
                 </label>
 
                 <input
-                    id="admin-license-duration"
-                    type="number"
-                    min="1"
-                    value="365"
+                    id="admin-license-security-code"
+                    type="text"
+                    inputmode="numeric"
+                    autocomplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxlength="6"
                     required
                 >
 
@@ -2519,7 +2563,6 @@
             </button>
 
         </form>
-
     </div>
 
 
@@ -2989,7 +3032,37 @@
 </button>
 
     </div>
+    <!-- SÉCURITÉ DE GÉNÉRATION DES LICENCES -->
 
+    <div class="admin-dashboard-block">
+
+        <div class="admin-block-header">
+
+            <h3>&gt; SÉCURITÉ DE GÉNÉRATION DES LICENCES</h3>
+
+        </div>
+
+        <div class="admin-system-info">
+
+            <p>
+                PROTECTION TOTP ..........
+                <span id="admin-license-security-status">
+                    STATUT EN ATTENTE
+                </span>
+            </p>
+
+        </div>
+
+        <button
+            id="admin-license-security-configure-button"
+            class="admin-button"
+            type="button"
+            disabled
+        >
+            CONFIGURER LA SÉCURITÉ DES LICENCES
+        </button>
+
+    </div>
 </section>
 
 <!-- =====================================================
@@ -3179,6 +3252,196 @@
 
                 <button
                     id="admin-account-totp-confirm"
+                    class="admin-button"
+                    type="submit"
+                >
+                    CONTINUER
+                </button>
+
+            </div>
+
+        </form>
+
+    </div>
+
+</dialog>
+
+<!-- =====================================================
+     MODALE DE CONFIGURATION DE LA SÉCURITÉ DES LICENCES
+====================================================== -->
+
+<dialog
+    id="admin-license-security-modal"
+    class="admin-account-security-modal"
+    aria-labelledby="admin-license-security-title"
+    aria-describedby="admin-license-security-description"
+>
+
+    <div class="admin-account-security-content">
+
+        <h2 id="admin-license-security-title">
+            Sécurité de génération des licences
+        </h2>
+
+        <p id="admin-license-security-description">
+            Saisissez votre mot de passe actuel.
+        </p>
+
+        <form id="admin-license-security-form">
+
+            <!-- =========================================
+                 ÉTAPE 1 — MOT DE PASSE ACTUEL
+            ========================================== -->
+
+            <div
+                id="admin-license-security-password-field"
+                class="admin-account-field"
+            >
+
+                <label for="admin-license-security-password">
+                    Mot de passe actuel
+                </label>
+
+                <input
+                    id="admin-license-security-password"
+                    type="password"
+                    autocomplete="current-password"
+                    required
+                >
+
+            </div>
+
+
+            <!-- =========================================
+                 ÉTAPE 2 — CONFIRMATION PAR EMAIL
+            ========================================== -->
+
+            <div
+                id="admin-license-security-email-field"
+                class="admin-account-field"
+                hidden
+            >
+
+                <label for="admin-license-security-email-code">
+                    Code reçu par e-mail
+                </label>
+
+                <input
+                    id="admin-license-security-email-code"
+                    type="text"
+                    inputmode="numeric"
+                    pattern="[0-9]{6}"
+                    minlength="6"
+                    maxlength="6"
+                    autocomplete="one-time-code"
+                    placeholder="000000"
+                    disabled
+                >
+
+            </div>
+
+
+            <!-- =========================================
+                 ÉTAPE 3 — CONFIGURATION DU TOTP
+            ========================================== -->
+
+            <div
+                id="admin-license-security-configuration"
+                hidden
+            >
+
+                <p>
+                    Enregistrez cette clé dans votre
+                    application Authenticator.
+                </p>
+
+                <div class="admin-account-field">
+
+                    <label for="admin-license-security-secret">
+                        Clé de configuration TOTP
+                    </label>
+
+                    <input
+                        id="admin-license-security-secret"
+                        type="text"
+                        autocomplete="off"
+                        spellcheck="false"
+                        readonly
+                    >
+
+                </div>
+
+                <div class="admin-account-field">
+
+                    <label for="admin-license-security-totp-code">
+                        Code TOTP à 6 chiffres
+                    </label>
+
+                    <input
+                        id="admin-license-security-totp-code"
+                        type="text"
+                        inputmode="numeric"
+                        pattern="[0-9]{6}"
+                        minlength="6"
+                        maxlength="6"
+                        autocomplete="off"
+                        placeholder="000000"
+                        disabled
+                    >
+
+                </div>
+
+            </div>
+
+
+            <!-- =========================================
+                 DURÉE DE VALIDITÉ
+            ========================================== -->
+
+            <p
+                id="admin-license-security-information"
+                class="admin-account-security-information"
+                hidden
+            >
+                Vous disposez de 5 minutes pour
+                terminer cette étape.
+            </p>
+
+            <p
+                id="admin-license-security-countdown"
+                class="admin-account-security-countdown"
+                role="timer"
+                hidden
+            ></p>
+
+
+            <!-- =========================================
+                 MESSAGE
+            ========================================== -->
+
+            <p
+                id="admin-license-security-message"
+                role="status"
+                aria-live="polite"
+            ></p>
+
+
+            <!-- =========================================
+                 ACTIONS
+            ========================================== -->
+
+            <div class="admin-account-actions">
+
+                <button
+                    id="admin-license-security-cancel"
+                    class="admin-button"
+                    type="button"
+                >
+                    ANNULER
+                </button>
+
+                <button
+                    id="admin-license-security-confirm"
                     class="admin-button"
                     type="submit"
                 >
