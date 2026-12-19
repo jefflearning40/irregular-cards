@@ -32,8 +32,8 @@ const {
 const {
     beginLicenseSecurityConfiguration,
     verifyLicenseConfigurationEmail,
-    activateLicenseSecurity,
     getLicenseSecurityStatus,
+    requestLicenseGenerationEmail,
     authorizeLicenseGeneration,
     consumeLicenseGenerationAuthorization,
     sendLicenseGenerationNotification
@@ -220,7 +220,7 @@ router.get(
 );
 
 /* ==========================================================
-   CONFIGURATION AUTHENTICATOR
+   CONFIGURATION DE LA SÉCURITÉ DES LICENCES PAR E-MAIL
    VÉRIFICATION DU MOT DE PASSE
 ========================================================== */
 
@@ -234,8 +234,8 @@ router.post(
 );
 
 /* ==========================================================
-   CONFIGURATION AUTHENTICATOR
-   VÉRIFICATION DU CODE E-MAIL
+   CONFIGURATION DE LA SÉCURITÉ DES LICENCES PAR E-MAIL
+   VÉRIFICATION DU CODE ET ACTIVATION
 ========================================================== */
 
 router.post(
@@ -248,16 +248,15 @@ router.post(
 );
 
 /* ==========================================================
-   CONFIGURATION AUTHENTICATOR
-   ACTIVATION DE LA PROTECTION TOTP
+   DEMANDE DU CODE E-MAIL DE GÉNÉRATION DES LICENCES
 ========================================================== */
 
 router.post(
-    "/licences/securite/activation",
+    "/licences/securite/generation-email",
     verifyToken,
     requireAdmin,
     licenseSecurityHandler(
-        activateLicenseSecurity
+        requestLicenseGenerationEmail
     )
 );
 
@@ -284,7 +283,7 @@ router.post(
     requireAdmin,
     async (request, response) =>
     {
-               const {
+        const {
             produit_id,
             professeur_id,
             type_licence = "eleve",
@@ -368,7 +367,7 @@ router.post(
 
             /* ==============================================
                VÉRIFICATION ET CONSOMMATION
-               DE L'AUTORISATION AUTHENTICATOR
+               DE L'AUTORISATION DE GÉNÉRATION
             ============================================== */
 
             await consumeLicenseGenerationAuthorization(
@@ -816,6 +815,74 @@ router.post(
     }
 );
 
+/* ==========================================================
+   LISTE DES LICENCES
+========================================================== */
+
+router.get(
+    "/licences",
+    verifyToken,
+    requireAdmin,
+    (request, response) =>
+    {
+        response.set("Cache-Control", "no-store");
+
+        database.query(
+            `
+                SELECT
+                    l.id,
+                    l.produit_id,
+                    l.type_licence,
+                    l.administrateur_id,
+                    l.professeur_id,
+                    l.eleve_id,
+                    l.origine,
+                    l.periodicite,
+                    l.statut,
+
+                    p.reference AS produit_reference,
+                    p.nom AS produit_nom,
+
+                    pr.nom AS professeur_nom,
+                    pr.prenom AS professeur_prenom,
+
+                    e.nom AS eleve_nom,
+                    e.prenom AS eleve_prenom
+
+                FROM licence AS l
+
+                LEFT JOIN produit AS p
+                    ON p.id = l.produit_id
+
+                LEFT JOIN professeur AS pr
+                    ON pr.id = l.professeur_id
+
+                LEFT JOIN eleve AS e
+                    ON e.id = l.eleve_id
+
+                ORDER BY
+                    l.id DESC
+            `,
+            (error, licences) =>
+            {
+                if (error)
+                {
+                    console.error(error);
+
+                    return response.status(500).json({
+                        error:
+                            "Impossible de récupérer les licences"
+                    });
+                }
+
+                return response.status(200).json({
+                    licences:
+                        licences
+                });
+            }
+        );
+    }
+);
 
 /* ==========================================================
    LISTE DES PROFESSEURS

@@ -3170,7 +3170,41 @@ async function requestAdminLicenseSecurity(
 
 
 /* ==========================================================
-   DEMANDE D'AUTORISATION DE GÉNÉRATION DES LICENCES
+   DEMANDE DU CODE E-MAIL DE GÉNÉRATION DES LICENCES
+========================================================== */
+
+async function requestAdminLicenseGenerationEmail(
+    produitId,
+    professeurId,
+    typeLicence,
+    quantite,
+    periodicite
+)
+{
+    return await requestAdminLicenseSecurity(
+        "/securite/generation-email",
+        {
+            produit_id:
+                Number(produitId),
+
+            professeur_id:
+                Number(professeurId),
+
+            type_licence:
+                typeLicence,
+
+            quantite:
+                Number(quantite),
+
+            periodicite:
+                periodicite
+        }
+    );
+}
+
+
+/* ==========================================================
+   AUTORISATION DE GÉNÉRATION DES LICENCES PAR CODE E-MAIL
 ========================================================== */
 
 async function authorizeAdminLicenseGeneration(
@@ -3179,6 +3213,7 @@ async function authorizeAdminLicenseGeneration(
     typeLicence,
     quantite,
     periodicite,
+    challengeToken,
     code
 )
 {
@@ -3199,6 +3234,9 @@ async function authorizeAdminLicenseGeneration(
 
             periodicite:
                 periodicite,
+
+            challenge_token:
+                challengeToken,
 
             code:
                 code
@@ -3355,25 +3393,81 @@ async function confirmAdminLicenseSecurityEmail(
         }
     );
 }
-
-
 /* ==========================================================
-   ACTIVATION DE LA PROTECTION TOTP DES LICENCES
+   RÉCUPÉRATION DES LICENCES PAR L'ADMINISTRATEUR
 ========================================================== */
 
-async function activateAdminLicenseSecurity(
-    challengeToken,
-    code
-)
+async function getAdminLicenses()
 {
-    return await requestAdminLicenseSecurity(
-        "/securite/activation",
-        {
-            challenge_token:
-                challengeToken,
+    if (
+        !apiToken ||
+        currentRole !== "administrateur"
+    )
+    {
+        throw new Error(
+            "Accès réservé aux administrateurs."
+        );
+    }
 
-            code:
-                code
-        }
-    );
+
+    let response;
+
+
+    try
+    {
+        response =
+            await fetch(
+                `${API_URL}/administrateur/licences`,
+                {
+                    method:
+                        "GET",
+
+                    headers: {
+                        "Authorization":
+                            `Bearer ${apiToken}`
+                    },
+
+                    cache:
+                        "no-store"
+                }
+            );
+    }
+    catch (error)
+    {
+        throw new Error(
+            "SERVER_UNAVAILABLE"
+        );
+    }
+
+
+    if (
+        response.status === 401
+    )
+    {
+        throw new Error(
+            "UNAUTHORIZED"
+        );
+    }
+
+
+    if (
+        response.status === 403
+    )
+    {
+        throw new Error(
+            "FORBIDDEN"
+        );
+    }
+
+
+    if (!response.ok)
+    {
+        throw new Error(
+            "Impossible de récupérer les licences."
+        );
+    }
+
+
+    return await response.json();
 }
+

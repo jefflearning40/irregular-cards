@@ -4409,10 +4409,11 @@ adminMenuButtons.forEach(
             {
                 const target = button.dataset.adminView;
 
-                if (target === "licences")
+                              if (target === "licences")
                 {
                     loadAdminLicenseForm();
-                }       
+                    loadAdminLicenses();
+                }
 
 
                 /* ==========================================
@@ -5960,6 +5961,7 @@ document.getElementById(
 
 async function loadAdminLicenseForm()
 {
+    resetAdminLicenseGeneration();
     const productSelect =
         document.getElementById("admin-license-product");
 
@@ -5968,6 +5970,17 @@ async function loadAdminLicenseForm()
 
     const message =
         document.getElementById("admin-license-create-message");
+
+    const createButton =
+        document.getElementById("admin-license-create-button");
+
+    const sessionToken = apiToken;
+
+
+    createButton.disabled = true;
+
+    message.textContent =
+        "Vérification de la sécurité des licences...";
 
 
     productSelect.innerHTML =
@@ -5979,11 +5992,23 @@ async function loadAdminLicenseForm()
 
     try
     {
+        const securityData =
+            await getAdminLicenseSecurityStatus();
+
         const productsData =
             await getAdminProducts();
 
         const teachersData =
             await getAdminTeachers();
+
+
+        if (
+            apiToken !== sessionToken ||
+            currentRole !== "administrateur"
+        )
+        {
+            return;
+        }
 
 
         for (const product of productsData.produits)
@@ -6019,15 +6044,36 @@ async function loadAdminLicenseForm()
         }
 
 
-        message.textContent =
-            "";
+        if (securityData.est_bloque)
+        {
+            message.textContent =
+                "La sécurité des licences est temporairement bloquée.";
+
+            return;
+        }
+
+
+        if (!securityData.est_active)
+        {
+            message.textContent =
+                "Configurez la sécurité des licences dans MON COMPTE.";
+
+            return;
+        }
+
+
+        message.textContent = "";
+
+        createButton.disabled = false;
     }
     catch (error)
     {
         console.error(error);
 
+        createButton.disabled = true;
+
         message.textContent =
-            "Impossible de charger les produits et les professeurs.";
+            "Impossible de charger le formulaire de génération des licences.";
     }
 }
 /* ==========================================================
@@ -6974,6 +7020,160 @@ const adminLicenseCreateButton =
 const adminLicenseCreateMessage =
     document.getElementById("admin-license-create-message");
 
+const adminLicenseGenerationCode =
+    document.getElementById("admin-license-security-code");
+
+const adminLicenseGenerationCountdown =
+    document.getElementById("admin-license-generation-countdown");
+
+
+let adminLicenseGenerationChallengeToken = null;
+
+let adminLicenseGenerationTimer = null;
+
+let adminLicenseGenerationExpiration = null;
+
+let adminLicenseGenerationSession = null;
+
+let adminLicenseGenerationParameters = null;
+
+let adminLicenseGenerationBusy = false;
+
+
+/* ==========================================================
+   RÉINITIALISATION DE LA GÉNÉRATION
+========================================================== */
+
+function resetAdminLicenseGeneration()
+{
+    clearInterval(adminLicenseGenerationTimer);
+
+    adminLicenseGenerationTimer = null;
+
+    adminLicenseGenerationExpiration = null;
+
+    adminLicenseGenerationChallengeToken = null;
+
+    adminLicenseGenerationSession = null;
+
+    adminLicenseGenerationParameters = null;
+
+    adminLicenseGenerationCode.value = "";
+
+    adminLicenseGenerationCode.disabled = true;
+
+    adminLicenseGenerationCode.required = false;
+
+    adminLicenseGenerationCountdown.textContent = "";
+
+    adminLicenseGenerationCountdown.hidden = true;
+
+    adminLicenseCreateButton.textContent =
+        "Recevoir le code par e-mail";
+}
+
+
+/* ==========================================================
+   COMPTE À REBOURS DE GÉNÉRATION
+========================================================== */
+
+function startAdminLicenseGenerationCountdown(seconds)
+{
+    clearInterval(adminLicenseGenerationTimer);
+
+    adminLicenseGenerationExpiration =
+        Date.now() + seconds * 1000;
+
+    adminLicenseGenerationCountdown.hidden = false;
+
+
+    function updateCountdown()
+    {
+        if (
+            apiToken !== adminLicenseGenerationSession ||
+            currentRole !== "administrateur"
+        )
+        {
+            resetAdminLicenseGeneration();
+
+            adminLicenseCreateButton.disabled = true;
+
+            return;
+        }
+
+
+        const remaining = Math.max(
+            0,
+            Math.ceil(
+                (adminLicenseGenerationExpiration - Date.now()) / 1000
+            )
+        );
+
+        const minutes =
+            Math.floor(remaining / 60);
+
+        const secondsRemaining =
+            String(remaining % 60).padStart(2, "0");
+
+
+        adminLicenseGenerationCountdown.textContent =
+            `Code valable pendant ${minutes}:${secondsRemaining}`;
+
+
+        if (remaining === 0)
+        {
+            resetAdminLicenseGeneration();
+
+            adminLicenseCreateMessage.textContent =
+                "Le code a expiré. Demandez un nouveau code.";
+
+            adminLicenseCreateButton.disabled =
+                adminLicenseGenerationBusy;
+        }
+    }
+
+
+    adminLicenseGenerationTimer =
+        setInterval(updateCountdown, 1000);
+
+    updateCountdown();
+}
+
+
+/* ==========================================================
+   MODIFICATION DES PARAMÈTRES DE GÉNÉRATION
+========================================================== */
+
+const adminLicenseGenerationFields = [
+    document.getElementById("admin-license-product"),
+    document.getElementById("admin-license-teacher"),
+    document.getElementById("admin-license-type"),
+    document.getElementById("admin-license-quantity"),
+    document.getElementById("admin-license-periodicity")
+];
+
+
+for (const field of adminLicenseGenerationFields)
+{
+    field.addEventListener(
+        "input",
+        () =>
+        {
+            if (adminLicenseGenerationChallengeToken)
+            {
+                resetAdminLicenseGeneration();
+
+                adminLicenseCreateMessage.textContent =
+                    "Les paramètres ont changé. Demandez un nouveau code.";
+            }
+        }
+    );
+}
+
+
+/* ==========================================================
+   VALIDATION DE LA GÉNÉRATION ADMINISTRATIVE
+========================================================== */
 
 adminLicenseCreateForm.addEventListener(
     "submit",
@@ -6982,10 +7182,18 @@ adminLicenseCreateForm.addEventListener(
         event.preventDefault();
 
 
-        if (adminLicenseCreateButton.disabled)
+        if (
+            adminLicenseCreateButton.disabled ||
+            adminLicenseGenerationBusy ||
+            !apiToken ||
+            currentRole !== "administrateur"
+        )
         {
             return;
         }
+
+
+        const sessionToken = apiToken;
 
 
         const produitId =
@@ -7019,13 +7227,14 @@ adminLicenseCreateForm.addEventListener(
                 "admin-license-periodicity"
             ).value;
 
-        const securityCodeInput =
-            document.getElementById(
-                "admin-license-security-code"
-            );
 
-        const code =
-            securityCodeInput.value.trim();
+        const parameters = [
+            produitId,
+            professeurId,
+            typeLicence,
+            quantite,
+            periodicite
+        ];
 
 
         adminLicenseCreateMessage.textContent = "";
@@ -7045,9 +7254,7 @@ adminLicenseCreateForm.addEventListener(
         }
 
 
-        if (
-            !["eleve", "pro"].includes(typeLicence)
-        )
+        if (!["eleve", "pro"].includes(typeLicence))
         {
             adminLicenseCreateMessage.textContent =
                 "Type de licence invalide.";
@@ -7069,9 +7276,7 @@ adminLicenseCreateForm.addEventListener(
         }
 
 
-        if (
-            !["mensuelle", "annuelle"].includes(periodicite)
-        )
+        if (!["mensuelle", "annuelle"].includes(periodicite))
         {
             adminLicenseCreateMessage.textContent =
                 "Périodicité invalide.";
@@ -7080,24 +7285,141 @@ adminLicenseCreateForm.addEventListener(
         }
 
 
-        if (!/^\d{6}$/.test(code))
+        if (
+            adminLicenseGenerationChallengeToken &&
+            (
+                adminLicenseGenerationSession !== sessionToken ||
+                JSON.stringify(parameters) !==
+                    adminLicenseGenerationParameters ||
+                Date.now() >= adminLicenseGenerationExpiration
+            )
+        )
         {
+            resetAdminLicenseGeneration();
+
             adminLicenseCreateMessage.textContent =
-                "Le code de sécurité doit contenir 6 chiffres.";
+                "Demandez un nouveau code de sécurité.";
 
             return;
         }
 
 
+        adminLicenseGenerationBusy = true;
+
         adminLicenseCreateButton.disabled = true;
 
-        securityCodeInput.value = "";
+
+        for (const field of adminLicenseGenerationFields)
+        {
+            field.disabled = true;
+        }
 
 
         try
         {
+            /* ==============================================
+               ÉTAPE 1 — DEMANDE DU CODE PAR E-MAIL
+            ============================================== */
+
+            if (!adminLicenseGenerationChallengeToken)
+            {
+                adminLicenseCreateMessage.textContent =
+                    "Envoi du code de sécurité par e-mail...";
+
+
+                const data =
+                    await requestAdminLicenseGenerationEmail(
+                        produitId,
+                        professeurId,
+                        typeLicence,
+                        quantite,
+                        periodicite
+                    );
+
+
+                if (
+                    apiToken !== sessionToken ||
+                    currentRole !== "administrateur"
+                )
+                {
+                    resetAdminLicenseGeneration();
+
+                    return;
+                }
+
+
+                if (
+                    !data.challenge_token ||
+                    !Number.isFinite(Number(data.expires_in)) ||
+                    Number(data.expires_in) <= 0
+                )
+                {
+                    throw new Error(
+                        "Demande de sécurité invalide."
+                    );
+                }
+
+
+                adminLicenseGenerationChallengeToken =
+                    data.challenge_token;
+
+                adminLicenseGenerationSession =
+                    sessionToken;
+
+                adminLicenseGenerationParameters =
+                    JSON.stringify(parameters);
+
+
+                adminLicenseGenerationCode.disabled = false;
+
+                adminLicenseGenerationCode.required = true;
+
+                adminLicenseGenerationCode.value = "";
+
+
+                adminLicenseCreateButton.textContent =
+                    "Générer les licences";
+
+
+                adminLicenseCreateMessage.textContent =
+                    data.message;
+
+
+                startAdminLicenseGenerationCountdown(
+                    Number(data.expires_in)
+                );
+
+
+                adminLicenseGenerationCode.focus();
+
+                return;
+            }
+
+
+            /* ==============================================
+               ÉTAPE 2 — VÉRIFICATION DU CODE
+            ============================================== */
+
+            const code =
+                adminLicenseGenerationCode.value.trim();
+
+
+            if (!/^\d{6}$/.test(code))
+            {
+                adminLicenseCreateMessage.textContent =
+                    "Le code de sécurité doit contenir 6 chiffres.";
+
+                return;
+            }
+
+
+            adminLicenseGenerationCode.value = "";
+
+            adminLicenseGenerationCode.disabled = true;
+
+
             adminLicenseCreateMessage.textContent =
-                "Vérification de l'autorisation de génération...";
+                "Vérification du code de sécurité...";
 
 
             const authorization =
@@ -7107,19 +7429,38 @@ adminLicenseCreateForm.addEventListener(
                     typeLicence,
                     quantite,
                     periodicite,
+                    adminLicenseGenerationChallengeToken,
                     code
                 );
 
 
             if (
-                !authorization.authorization_token
+                apiToken !== sessionToken ||
+                currentRole !== "administrateur"
             )
             {
+                resetAdminLicenseGeneration();
+
+                return;
+            }
+
+
+            if (!authorization.authorization_token)
+            {
+                resetAdminLicenseGeneration();
+
                 throw new Error(
                     "Autorisation de génération invalide."
                 );
             }
 
+
+            resetAdminLicenseGeneration();
+
+
+            /* ==============================================
+               ÉTAPE 3 — GÉNÉRATION DES LICENCES
+            ============================================== */
 
             adminLicenseCreateMessage.textContent =
                 "Génération des licences en cours...";
@@ -7136,6 +7477,15 @@ adminLicenseCreateForm.addEventListener(
                 );
 
 
+            if (
+                apiToken !== sessionToken ||
+                currentRole !== "administrateur"
+            )
+            {
+                return;
+            }
+
+
             adminLicenseCreateForm.reset();
 
 
@@ -7143,20 +7493,66 @@ adminLicenseCreateForm.addEventListener(
                 result.message;
 
 
-            if (result.avertissement)
+                       if (result.avertissement)
             {
                 adminLicenseCreateMessage.textContent +=
                     " — " + result.avertissement;
             }
+
+
+            await loadAdminLicenses();
         }
         catch (error)
         {
+            if (
+                apiToken !== sessionToken ||
+                currentRole !== "administrateur"
+            )
+            {
+                resetAdminLicenseGeneration();
+
+                return;
+            }
+
+
             adminLicenseCreateMessage.textContent =
                 error.message;
+
+
+            if (
+                error.status === 401 ||
+                error.status === 403 ||
+                error.status === 409 ||
+                error.status === 410 ||
+                error.status === 423 ||
+                error.status === 429
+            )
+            {
+                resetAdminLicenseGeneration();
+            }
+
+
+            if (adminLicenseGenerationChallengeToken)
+            {
+                adminLicenseGenerationCode.disabled = false;
+
+                adminLicenseGenerationCode.focus();
+            }
         }
         finally
         {
-            adminLicenseCreateButton.disabled = false;
+            adminLicenseGenerationBusy = false;
+
+
+            for (const field of adminLicenseGenerationFields)
+            {
+                field.disabled = false;
+            }
+
+
+            adminLicenseCreateButton.disabled =
+                apiToken !== sessionToken ||
+                currentRole !== "administrateur";
         }
     }
 );
@@ -7260,14 +7656,7 @@ const adminLicenseSecurityEmailField =
 const adminLicenseSecurityEmailCode =
     document.getElementById("admin-license-security-email-code");
 
-const adminLicenseSecurityConfiguration =
-    document.getElementById("admin-license-security-configuration");
 
-const adminLicenseSecuritySecret =
-    document.getElementById("admin-license-security-secret");
-
-const adminLicenseSecurityTotpCode =
-    document.getElementById("admin-license-security-totp-code");
 
 const adminLicenseSecurityInformation =
     document.getElementById("admin-license-security-information");
@@ -7363,7 +7752,9 @@ function startAdminLicenseSecurityCountdown(seconds)
 
             adminLicenseSecurityChallengeToken = null;
 
-            adminLicenseSecuritySecret.value = "";
+            adminLicenseSecurityEmailCode.value = "";
+
+            adminLicenseSecurityEmailCode.disabled = true;
 
             adminLicenseSecurityConfirm.disabled = true;
 
@@ -7377,7 +7768,6 @@ function startAdminLicenseSecurityCountdown(seconds)
 
     updateCountdown();
 }
-
 
 /* ==========================================================
    RÉINITIALISATION DE LA MODALE
@@ -7409,14 +7799,6 @@ function resetAdminLicenseSecurityModal()
 
     adminLicenseSecurityEmailCode.required = false;
 
-    adminLicenseSecurityConfiguration.hidden = true;
-
-    adminLicenseSecuritySecret.value = "";
-
-    adminLicenseSecurityTotpCode.disabled = true;
-
-    adminLicenseSecurityTotpCode.required = false;
-
     adminLicenseSecurityDescription.textContent =
         "Saisissez votre mot de passe actuel.";
 
@@ -7425,11 +7807,15 @@ function resetAdminLicenseSecurityModal()
     adminLicenseSecurityConfirm.textContent =
         "CONTINUER";
 
+    adminLicenseSecurityConfirm.hidden = false;
+
     adminLicenseSecurityConfirm.disabled = false;
+
+    adminLicenseSecurityCancel.textContent =
+        "ANNULER";
 
     adminLicenseSecurityCancel.disabled = false;
 }
-
 
 /* ==========================================================
    OUVERTURE DE LA MODALE
@@ -7573,6 +7959,9 @@ adminLicenseSecurityForm.addEventListener(
                 adminLicenseSecurityMessage.textContent =
                     data.message;
 
+                adminLicenseSecurityConfirm.textContent =
+                    "ACTIVER";
+
                 startAdminLicenseSecurityCountdown(
                     data.expires_in
                 );
@@ -7581,7 +7970,7 @@ adminLicenseSecurityForm.addEventListener(
             }
 
             /* ==============================================
-               ÉTAPE 2 — CODE REÇU PAR E-MAIL
+               ÉTAPE 2 — VALIDATION DU CODE REÇU PAR E-MAIL
             ============================================== */
 
             else if (adminLicenseSecurityStep === 2)
@@ -7605,67 +7994,6 @@ adminLicenseSecurityForm.addEventListener(
                     return;
                 }
 
-                adminLicenseSecurityChallengeToken =
-                    data.challenge_token;
-
-                adminLicenseSecurityStep = 3;
-
-                adminLicenseSecurityEmailField.hidden = true;
-
-                adminLicenseSecurityEmailCode.disabled = true;
-
-                adminLicenseSecurityEmailCode.required = false;
-
-                adminLicenseSecurityConfiguration.hidden = false;
-
-                adminLicenseSecuritySecret.value =
-                    data.secret;
-
-                adminLicenseSecurityTotpCode.disabled = false;
-
-                adminLicenseSecurityTotpCode.required = true;
-
-                adminLicenseSecurityDescription.textContent =
-                    "Configurez votre clé TOTP et saisissez le code à 6 chiffres.";
-
-                adminLicenseSecurityMessage.textContent =
-                    data.message;
-
-                adminLicenseSecurityConfirm.textContent =
-                    "ACTIVER";
-
-                startAdminLicenseSecurityCountdown(
-                    data.expires_in
-                );
-
-                adminLicenseSecurityTotpCode.focus();
-            }
-
-            /* ==============================================
-               ÉTAPE 3 — ACTIVATION TOTP
-            ============================================== */
-
-            else if (adminLicenseSecurityStep === 3)
-            {
-                const code =
-                    adminLicenseSecurityTotpCode.value.trim();
-
-                adminLicenseSecurityTotpCode.value = "";
-
-                const data =
-                    await activateAdminLicenseSecurity(
-                        adminLicenseSecurityChallengeToken,
-                        code
-                    );
-
-                if (
-                    apiToken !== sessionToken ||
-                    !adminLicenseSecurityModal.open
-                )
-                {
-                    return;
-                }
-
                 if (data.est_active !== true)
                 {
                     throw new Error(
@@ -7677,18 +8005,16 @@ adminLicenseSecurityForm.addEventListener(
 
                 adminLicenseSecurityChallengeToken = null;
 
-                adminLicenseSecuritySecret.value = "";
+                adminLicenseSecurityEmailField.hidden = true;
 
-                adminLicenseSecurityConfiguration.hidden = true;
+                adminLicenseSecurityEmailCode.disabled = true;
 
-                adminLicenseSecurityTotpCode.disabled = true;
+                adminLicenseSecurityEmailCode.required = false;
 
-                adminLicenseSecurityTotpCode.required = false;
-
-                adminLicenseSecurityStep = 4;
+                adminLicenseSecurityStep = 3;
 
                 adminLicenseSecurityDescription.textContent =
-                    "La sécurité des licences est maintenant active.";
+                    "La sécurité des licences par e-mail est maintenant active.";
 
                 adminLicenseSecurityMessage.textContent =
                     data.message;
@@ -7717,7 +8043,7 @@ adminLicenseSecurityForm.addEventListener(
 
                     adminLicenseSecurityChallengeToken = null;
 
-                    adminLicenseSecuritySecret.value = "";
+                    adminLicenseSecurityEmailCode.disabled = true;
 
                     adminLicenseSecurityStep = 0;
                 }
@@ -7732,11 +8058,391 @@ adminLicenseSecurityForm.addEventListener(
             adminLicenseSecurityConfirm.disabled =
                 apiToken !== sessionToken ||
                 adminLicenseSecurityStep === 0 ||
-                adminLicenseSecurityStep === 4 ||
+                adminLicenseSecurityStep === 3 ||
                 (
-                    adminLicenseSecurityStep > 1 &&
+                    adminLicenseSecurityStep === 2 &&
                     !adminLicenseSecurityChallengeToken
                 );
         }
+    }
+);
+/* ==========================================================
+   ÉLÉMENTS HTML — LISTE DES LICENCES
+========================================================== */
+
+const adminLicenseTableBody =
+    document.getElementById(
+        "admin-license-table-body"
+    );
+
+
+const adminLicenseStatusFilter =
+    document.getElementById(
+        "admin-license-status-filter"
+    );
+
+
+const adminLicensesListMessage =
+    document.getElementById(
+        "admin-licenses-list-message"
+    );
+
+
+/* ==========================================================
+   DONNÉES DES LICENCES
+========================================================== */
+
+let adminLicenses =
+    [];
+
+
+let adminLicensesSession =
+    null;
+
+
+let adminLicensesRequestId =
+    0;
+
+
+/* ==========================================================
+   LIBELLÉS DES LICENCES
+========================================================== */
+
+const adminLicenseStatusLabels = {
+    disponible: "Disponible",
+    attribuee: "Attribuée",
+    active: "Active",
+    expiree: "Expirée",
+    suspendue: "Suspendue",
+    revoquee: "Révoquée"
+};
+
+
+const adminLicenseTypeLabels = {
+    eleve: "ÉLÈVE",
+    pro: "PRO"
+};
+
+
+const adminLicensePeriodicityLabels = {
+    mensuelle: "Mensuelle",
+    annuelle: "Annuelle"
+};
+
+
+const adminLicenseOriginLabels = {
+    administrative: "Administrative"
+};
+
+
+/* ==========================================================
+   CRÉATION D'UNE LIGNE DE LICENCE
+========================================================== */
+
+function createAdminLicenseRow(
+    licence
+)
+{
+    const row =
+        document.createElement(
+            "tr"
+        );
+
+
+    const teacherName =
+        `${licence.professeur_prenom || ""} ${licence.professeur_nom || ""}`.trim() ||
+        "-";
+
+
+    const studentName =
+        `${licence.eleve_prenom || ""} ${licence.eleve_nom || ""}`.trim() ||
+        "-";
+
+
+    const values = [
+        licence.id,
+
+        licence.produit_nom || "-",
+
+        adminLicenseTypeLabels[
+            licence.type_licence
+        ] || licence.type_licence || "-",
+
+        teacherName,
+
+        studentName,
+
+        adminLicenseOriginLabels[
+            licence.origine
+        ] || licence.origine || "-",
+
+        adminLicensePeriodicityLabels[
+            licence.periodicite
+        ] || licence.periodicite || "-",
+
+        adminLicenseStatusLabels[
+            licence.statut
+        ] || licence.statut || "-"
+    ];
+
+
+    for (const value of values)
+    {
+        const cell =
+            document.createElement(
+                "td"
+            );
+
+
+        cell.textContent =
+            value;
+
+
+        row.appendChild(
+            cell
+        );
+    }
+
+
+    return row;
+}
+
+
+/* ==========================================================
+   AFFICHAGE DES LICENCES
+========================================================== */
+
+function displayAdminLicenses(
+    licences
+)
+{
+    adminLicenseTableBody.replaceChildren();
+
+
+    if (licences.length === 0)
+    {
+        const row =
+            document.createElement(
+                "tr"
+            );
+
+
+        const cell =
+            document.createElement(
+                "td"
+            );
+
+
+        cell.colSpan =
+            8;
+
+
+        cell.textContent =
+            "> AUCUNE LICENCE À AFFICHER";
+
+
+        row.appendChild(
+            cell
+        );
+
+
+        adminLicenseTableBody.appendChild(
+            row
+        );
+
+
+        return;
+    }
+
+
+    for (const licence of licences)
+    {
+        const row =
+            createAdminLicenseRow(
+                licence
+            );
+
+
+        adminLicenseTableBody.appendChild(
+            row
+        );
+    }
+}
+
+
+/* ==========================================================
+   FILTRAGE DES LICENCES PAR STATUT
+========================================================== */
+
+function filterAdminLicenses()
+{
+    if (
+        !apiToken ||
+        currentRole !== "administrateur" ||
+        adminLicensesSession !== apiToken
+    )
+    {
+        adminLicenses = [];
+
+        adminLicenseTableBody.replaceChildren();
+
+        return;
+    }
+
+
+    const selectedStatus =
+        adminLicenseStatusFilter.value;
+
+
+    const filteredLicenses =
+        selectedStatus === "all"
+
+            ? adminLicenses
+
+            : adminLicenses.filter(
+                (licence) =>
+                    licence.statut === selectedStatus
+            );
+
+
+    displayAdminLicenses(
+        filteredLicenses
+    );
+}
+
+
+/* ==========================================================
+   CHARGEMENT DE LA LISTE DES LICENCES
+========================================================== */
+
+async function loadAdminLicenses()
+{
+    const sessionToken =
+        apiToken;
+
+
+    const requestId =
+        ++adminLicensesRequestId;
+
+
+    adminLicenses =
+        [];
+
+
+    adminLicensesSession =
+        null;
+
+
+    adminLicenseTableBody.replaceChildren();
+
+
+    adminLicensesListMessage.textContent =
+        "";
+
+
+    if (
+        !sessionToken ||
+        currentRole !== "administrateur"
+    )
+    {
+        return;
+    }
+
+
+    adminLicensesListMessage.textContent =
+        "> CHARGEMENT DES LICENCES...";
+
+
+    try
+    {
+        const data =
+            await getAdminLicenses();
+
+
+        if (
+            apiToken !== sessionToken ||
+            currentRole !== "administrateur" ||
+            requestId !== adminLicensesRequestId
+        )
+        {
+            return;
+        }
+
+
+        if (!Array.isArray(data.licences))
+        {
+            throw new Error(
+                "Réponse API invalide."
+            );
+        }
+
+
+        adminLicenses =
+            data.licences;
+
+
+        adminLicensesSession =
+            sessionToken;
+
+
+        adminLicensesListMessage.textContent =
+            "";
+
+
+        filterAdminLicenses();
+    }
+    catch (error)
+    {
+        if (
+            apiToken !== sessionToken ||
+            currentRole !== "administrateur" ||
+            requestId !== adminLicensesRequestId
+        )
+        {
+            return;
+        }
+
+
+        console.error(
+            error
+        );
+
+
+        let message =
+            "IMPOSSIBLE DE CHARGER LES LICENCES";
+
+
+        if (
+            error.message === "SERVER_UNAVAILABLE"
+        )
+        {
+            message =
+                "SERVEUR INDISPONIBLE";
+        }
+        else if (
+            error.message === "UNAUTHORIZED" ||
+            error.message === "FORBIDDEN"
+        )
+        {
+            message =
+                "ACCES REFUSE";
+        }
+
+
+        adminLicensesListMessage.textContent =
+            `> ERREUR : ${message}`;
+    }
+}
+
+
+/* ==========================================================
+   CHANGEMENT DU FILTRE DES LICENCES
+========================================================== */
+
+adminLicenseStatusFilter.addEventListener(
+    "change",
+    () =>
+    {
+        filterAdminLicenses();
     }
 );

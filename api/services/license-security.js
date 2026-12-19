@@ -11,10 +11,6 @@ const nodemailer = require("nodemailer");
 const database = require("../database");
 
 const {
-    encryptSecret,
-    decryptSecret,
-    generateTotpSecret,
-    verifyTotpCounter,
     generateEmailCode
 } = require("./two-factor");
 
@@ -85,7 +81,7 @@ function getChallengeKey()
     if (!/^[a-f0-9]{64}$/i.test(key || ""))
     {
         throw new Error(
-            "TOTP_ENCRYPTION_KEY invalide."
+            "Clé de sécurité invalide."
         );
     }
 
@@ -176,6 +172,7 @@ function securityError(message, status)
 
     return error;
 }
+
 /* ==========================================================
    GESTION DES TRANSACTIONS MYSQL
 ========================================================== */
@@ -236,8 +233,11 @@ async function lockAdministrator(connection, adminId)
                 prenom,
                 email,
                 mot_de_passe
+
             FROM administrateur
+
             WHERE id = ?
+
             FOR UPDATE
         `,
         [adminId]
@@ -255,7 +255,7 @@ async function lockAdministrator(connection, adminId)
 }
 
 /* ==========================================================
-   RÉCUPÉRATION DE LA CONFIGURATION TOTP
+   RÉCUPÉRATION DE LA CONFIGURATION DE SÉCURITÉ
 ========================================================== */
 
 async function getSecurityConfiguration(
@@ -270,8 +270,11 @@ async function getSecurityConfiguration(
                     date_blocage_jusqua IS NOT NULL
                     AND date_blocage_jusqua > NOW()
                 ) AS est_bloque
+
             FROM securite_licence_admin
+
             WHERE administrateur_id = ?
+
             FOR UPDATE
         `,
         [adminId]
@@ -292,8 +295,16 @@ async function checkChallengeLimit(
     const [rows] = await connection.query(
         `
             SELECT COUNT(*) AS total
+
             FROM defi_securite_licence
+
             WHERE administrateur_id = ?
+
+              AND type_defi IN (
+                  'configuration_email',
+                  'generation_email'
+              )
+
               AND date_creation >
                   DATE_SUB(NOW(), INTERVAL 10 MINUTE)
         `,
@@ -325,7 +336,9 @@ async function invalidateChallenges(
     await connection.query(
         `
             UPDATE defi_securite_licence
+
             SET date_utilisation = NOW()
+
             WHERE administrateur_id = ?
               AND type_defi = ?
               AND date_utilisation IS NULL
@@ -350,10 +363,13 @@ async function createChallenge(
     operationData = null
 )
 {
-    await checkChallengeLimit(
-        connection,
-        adminId
-    );
+    if (challengeType !== "generation")
+    {
+        await checkChallengeLimit(
+            connection,
+            adminId
+        );
+    }
 
     await invalidateChallenges(
         connection,
@@ -436,7 +452,9 @@ async function getChallenge(
     const [rows] = await connection.query(
         `
             SELECT *
+
             FROM defi_securite_licence
+
             WHERE administrateur_id = ?
               AND session_hash = ?
               AND type_defi = ?
@@ -444,6 +462,7 @@ async function getChallenge(
               AND date_utilisation IS NULL
               AND date_expiration > NOW()
               AND nombre_tentatives < ?
+
             FOR UPDATE
         `,
         [
@@ -478,8 +497,10 @@ async function incrementChallengeAttempts(
     const [result] = await connection.query(
         `
             UPDATE defi_securite_licence
+
             SET nombre_tentatives =
                 nombre_tentatives + 1
+
             WHERE id = ?
               AND date_utilisation IS NULL
               AND date_expiration > NOW()
@@ -506,7 +527,9 @@ async function consumeChallenge(
     const [result] = await connection.query(
         `
             UPDATE defi_securite_licence
+
             SET date_utilisation = NOW()
+
             WHERE id = ?
               AND date_utilisation IS NULL
               AND date_expiration > NOW()
@@ -542,7 +565,7 @@ async function sendConfigurationEmail(email, code)
             "Irregular Cards - Sécurisation des licences",
 
         text:
-            "Une demande de configuration Authenticator " +
+            "Une demande de configuration de la sécurité par e-mail " +
             "pour la génération des licences a été effectuée.\n\n" +
 
             `Votre code de sécurité est : ${code}\n\n` +
@@ -655,7 +678,7 @@ function verifyAdministratorFingerprint(
     )
     {
         throw securityError(
-            "Les identifiants administrateur ont changé. Recommence la configuration.",
+            "Les identifiants administrateur ont changé. Recommence la demande de sécurité.",
             403
         );
     }
@@ -665,7 +688,7 @@ function verifyAdministratorFingerprint(
    ENREGISTREMENT DES ÉCHECS DE SÉCURITÉ
 ========================================================== */
 
-async function registerTotpFailure(
+async function registerSecurityFailure(
     connection,
     adminId
 )
@@ -732,6 +755,12 @@ async function registerTotpFailure(
         await invalidateChallenges(
             connection,
             adminId,
+            "generation_email"
+        );
+
+        await invalidateChallenges(
+            connection,
+            adminId,
             "generation"
         );
     }
@@ -740,7 +769,7 @@ async function registerTotpFailure(
 }
 
 /* ==========================================================
-   DÉMARRAGE DE LA CONFIGURATION AUTHENTICATOR
+   DÉMARRAGE DE LA CONFIGURATION DE SÉCURITÉ PAR E-MAIL
 ========================================================== */
 
 async function beginLicenseSecurityConfiguration(request)
@@ -805,7 +834,7 @@ async function beginLicenseSecurityConfiguration(request)
             if (!passwordIsValid)
             {
                 const blocked =
-                    await registerTotpFailure(
+                    await registerSecurityFailure(
                         connection,
                         adminId
                     );
@@ -1031,237 +1060,7 @@ async function verifyLicenseConfigurationEmail(request)
             if (!codeIsValid)
             {
                 const blocked =
-                    await registerTotpFailure(
-                        connection,
-                        adminId
-                    );
-
-                return {
-                    valid: false,
-                    blocked: blocked
-                };
-            }
-
-            const secret =
-                generateTotpSecret();
-
-            const encryptedSecret =
-                encryptSecret(secret);
-
-            await consumeChallenge(
-                connection,
-                challenge.id
-            );
-
-            await connection.query(
-                `
-                    UPDATE securite_licence_admin
-
-                    SET secret_chiffre = ?,
-                        dernier_compteur_totp = NULL,
-                        date_activation = NULL
-
-                    WHERE administrateur_id = ?
-                      AND est_active = 0
-                `,
-                [
-                    encryptedSecret,
-                    adminId
-                ]
-            );
-
-            const totpChallenge =
-                await createChallenge(
-                    connection,
-                    adminId,
-                    sessionHash,
-                    "configuration_totp",
-                    null,
-                    {
-                        administrator_fingerprint:
-                            getAdministratorFingerprint(admin)
-                    }
-                );
-
-                        return {
-                valid: true,
-                challenge_token: totpChallenge.token,
-                secret: secret
-            };
-        }
-    );
-
-    if (!result.valid)
-    {
-        if (result.blocked)
-        {
-            throw securityError(
-                "Trop de tentatives. Réessaie dans 15 minutes.",
-                429
-            );
-        }
-
-        throw securityError(
-            "Code de sécurité incorrect.",
-            401
-        );
-    }
-
-       return {
-        message:
-            "Votre clé de configuration TOTP est disponible.",
-
-        method: "totp",
-
-        challenge_token:
-            result.challenge_token,
-
-        secret:
-            result.secret,
-
-        expires_in: 300
-    };
-}
-
-/* ==========================================================
-   VÉRIFICATION DU COMPTEUR TOTP
-========================================================== */
-
-function getValidTotpCounter(configuration, code)
-{
-    const secret = decryptSecret(
-        configuration.secret_chiffre
-    );
-
-    const counter = verifyTotpCounter(
-        secret,
-        code
-    );
-
-    if (counter === null)
-    {
-        return null;
-    }
-
-    if (
-        configuration.dernier_compteur_totp !== null &&
-        counter <= Number(
-            configuration.dernier_compteur_totp
-        )
-    )
-    {
-        return null;
-    }
-
-    return counter;
-}
-
-/* ==========================================================
-   ACTIVATION DE LA PROTECTION AUTHENTICATOR
-========================================================== */
-
-async function activateLicenseSecurity(request)
-{
-    const adminId =
-        request.user.id;
-
-    const sessionHash =
-        getSessionHash(request);
-
-    const token =
-        request.body?.challenge_token;
-
-    const code = String(
-        request.body?.code || ""
-    ).trim();
-
-    if (!/^\d{6}$/.test(code))
-    {
-        throw securityError(
-            "Le code doit contenir 6 chiffres.",
-            400
-        );
-    }
-
-    const result = await withTransaction(
-        async (connection) =>
-        {
-            const admin =
-                await lockAdministrator(
-                    connection,
-                    adminId
-                );
-
-            const configuration =
-                await getSecurityConfiguration(
-                    connection,
-                    adminId
-                );
-
-            if (!configuration)
-            {
-                throw securityError(
-                    "Configuration Authenticator introuvable.",
-                    404
-                );
-            }
-
-            if (configuration.est_active)
-            {
-                throw securityError(
-                    "La sécurité des licences est déjà active.",
-                    409
-                );
-            }
-
-            checkSecurityBlock(configuration);
-
-            if (!configuration.secret_chiffre)
-            {
-                throw securityError(
-                    "Aucun secret Authenticator disponible.",
-                    409
-                );
-            }
-
-            const challenge =
-                await getChallenge(
-                    connection,
-                    adminId,
-                    sessionHash,
-                    "configuration_totp",
-                    token
-                );
-
-            verifyAdministratorFingerprint(
-                admin,
-                challenge
-            );
-
-            const attemptRegistered =
-                await incrementChallengeAttempts(
-                    connection,
-                    challenge.id
-                );
-
-            if (!attemptRegistered)
-            {
-                throw securityError(
-                    "Nombre maximal de tentatives atteint.",
-                    429
-                );
-            }
-
-            const counter =
-                getValidTotpCounter(
-                    configuration,
-                    code
-                );
-
-            if (counter === null)
-            {
-                const blocked =
-                    await registerTotpFailure(
+                    await registerSecurityFailure(
                         connection,
                         adminId
                     );
@@ -1282,17 +1081,15 @@ async function activateLicenseSecurity(request)
                     UPDATE securite_licence_admin
 
                     SET est_active = 1,
+                        secret_chiffre = '',
                         nombre_tentatives = 0,
                         date_blocage_jusqua = NULL,
-                        dernier_compteur_totp = ?,
+                        dernier_compteur_totp = NULL,
                         date_activation = NOW()
 
                     WHERE administrateur_id = ?
                 `,
-                [
-                    counter,
-                    adminId
-                ]
+                [adminId]
             );
 
             await invalidateChallenges(
@@ -1324,18 +1121,23 @@ async function activateLicenseSecurity(request)
         }
 
         throw securityError(
-            "Code Authenticator incorrect ou déjà utilisé.",
+            "Code de sécurité incorrect.",
             401
         );
     }
 
     return {
         message:
-            "La sécurité des licences est maintenant active.",
+            "La sécurité des licences par e-mail est maintenant active.",
+
+        method: "email",
 
         est_active: true
     };
 }
+
+
+
 /* ==========================================================
    ÉTAT DE LA PROTECTION DES LICENCES
 ========================================================== */
@@ -1449,10 +1251,10 @@ function validateGenerationData(data)
 }
 
 /* ==========================================================
-   AUTORISATION DE GÉNÉRATION DES LICENCES
+   DEMANDE DU CODE E-MAIL DE GÉNÉRATION DES LICENCES
 ========================================================== */
 
-async function authorizeLicenseGeneration(request)
+async function requestLicenseGenerationEmail(request)
 {
     const adminId =
         request.user.id;
@@ -1465,25 +1267,14 @@ async function authorizeLicenseGeneration(request)
             request.body
         );
 
-    const code = String(
-        request.body?.code || ""
-    ).trim();
-
-    if (!/^\d{6}$/.test(code))
-    {
-        throw securityError(
-            "Le code doit contenir 6 chiffres.",
-            400
-        );
-    }
-
     const result = await withTransaction(
         async (connection) =>
         {
-            await lockAdministrator(
-                connection,
-                adminId
-            );
+            const admin =
+                await lockAdministrator(
+                    connection,
+                    adminId
+                );
 
             const configuration =
                 await getSecurityConfiguration(
@@ -1509,16 +1300,247 @@ async function authorizeLicenseGeneration(request)
                 adminId
             );
 
-            const counter =
-                getValidTotpCounter(
-                    configuration,
-                    code
+            await invalidateChallenges(
+                connection,
+                adminId,
+                "generation"
+            );
+
+            const code =
+                generateEmailCode();
+
+            const challenge =
+                await createChallenge(
+                    connection,
+                    adminId,
+                    sessionHash,
+                    "generation_email",
+                    code,
+                    {
+                        ...operationData,
+
+                        administrator_fingerprint:
+                            getAdministratorFingerprint(admin)
+                    }
                 );
 
-            if (counter === null)
+            return {
+                email: admin.email,
+                code: code,
+                challenge: challenge
+            };
+        }
+    );
+
+    try
+    {
+        await mailTransporter.sendMail({
+            from: process.env.MAIL_FROM,
+
+            to: result.email,
+
+            subject:
+                "Irregular Cards - Code de génération des licences",
+
+            text:
+                "Une demande de génération de licences " +
+                "a été effectuée.\n\n" +
+
+                `Votre code de sécurité est : ${result.code}\n\n` +
+
+                `Type de licence : ${operationData.type_licence === "pro" ? "PRO" : "ÉLÈVE"}\n` +
+
+                `Nombre de licences : ${operationData.quantite}\n` +
+
+                `Périodicité : ${operationData.periodicite}\n\n` +
+
+                "Ce code est valable pendant 5 minutes " +
+                "et ne peut être utilisé qu'une seule fois.\n\n" +
+
+                "Si vous n'êtes pas à l'origine de cette demande, " +
+                "ne communiquez pas ce code et vérifiez " +
+                "la sécurité de votre compte."
+        });
+    }
+    catch (error)
+    {
+        await withTransaction(
+            async (connection) =>
+            {
+                await lockAdministrator(
+                    connection,
+                    adminId
+                );
+
+                await connection.query(
+                    `
+                        UPDATE defi_securite_licence
+
+                        SET date_utilisation = NOW()
+
+                        WHERE id = ?
+                          AND administrateur_id = ?
+                          AND date_utilisation IS NULL
+                    `,
+                    [
+                        result.challenge.id,
+                        adminId
+                    ]
+                );
+            }
+        );
+
+        throw securityError(
+            "Impossible d'envoyer le code de sécurité.",
+            503
+        );
+    }
+
+    return {
+        message:
+            "Un code de sécurité a été envoyé par e-mail.",
+
+        challenge_token:
+            result.challenge.token,
+
+        expires_in: 300
+    };
+}
+
+/* ==========================================================
+   AUTORISATION DE GÉNÉRATION DES LICENCES
+========================================================== */
+
+async function authorizeLicenseGeneration(request)
+{
+    const adminId =
+        request.user.id;
+
+    const sessionHash =
+        getSessionHash(request);
+
+    const operationData =
+        validateGenerationData(
+            request.body
+        );
+
+    const token =
+        request.body?.challenge_token;
+
+    const code = String(
+        request.body?.code || ""
+    ).trim();
+
+    if (!/^\d{6}$/.test(code))
+    {
+        throw securityError(
+            "Le code doit contenir 6 chiffres.",
+            400
+        );
+    }
+
+    const result = await withTransaction(
+        async (connection) =>
+        {
+            const admin =
+                await lockAdministrator(
+                    connection,
+                    adminId
+                );
+
+            const configuration =
+                await getSecurityConfiguration(
+                    connection,
+                    adminId
+                );
+
+            if (
+                !configuration ||
+                !configuration.est_active
+            )
+            {
+                throw securityError(
+                    "La sécurité des licences doit être activée.",
+                    403
+                );
+            }
+
+            checkSecurityBlock(configuration);
+
+            const challenge =
+                await getChallenge(
+                    connection,
+                    adminId,
+                    sessionHash,
+                    "generation_email",
+                    token
+                );
+
+            verifyAdministratorFingerprint(
+                admin,
+                challenge
+            );
+
+            const storedData =
+                typeof challenge.donnees_operation === "string"
+                    ? JSON.parse(challenge.donnees_operation)
+                    : challenge.donnees_operation;
+
+            if (
+                !storedData ||
+
+                storedData.produit_id !==
+                    operationData.produit_id ||
+
+                storedData.professeur_id !==
+                    operationData.professeur_id ||
+
+                storedData.type_licence !==
+                    operationData.type_licence ||
+
+                storedData.quantite !==
+                    operationData.quantite ||
+
+                storedData.periodicite !==
+                    operationData.periodicite
+            )
+            {
+                throw securityError(
+                    "Les paramètres de génération ont été modifiés.",
+                    403
+                );
+            }
+
+            const attemptRegistered =
+                await incrementChallengeAttempts(
+                    connection,
+                    challenge.id
+                );
+
+            if (!attemptRegistered)
+            {
+                throw securityError(
+                    "Nombre maximal de tentatives atteint.",
+                    429
+                );
+            }
+
+            const actualHash =
+                hashVerificationCode(
+                    code,
+                    challenge.token_hash
+                );
+
+            const codeIsValid =
+                compareHashes(
+                    actualHash,
+                    challenge.code_hash
+                );
+
+            if (!codeIsValid)
             {
                 const blocked =
-                    await registerTotpFailure(
+                    await registerSecurityFailure(
                         connection,
                         adminId
                     );
@@ -1529,37 +1551,43 @@ async function authorizeLicenseGeneration(request)
                 };
             }
 
+            await consumeChallenge(
+                connection,
+                challenge.id
+            );
+
             await connection.query(
                 `
                     UPDATE securite_licence_admin
 
-                    SET dernier_compteur_totp = ?,
-                        nombre_tentatives = 0,
+                    SET nombre_tentatives = 0,
                         date_blocage_jusqua = NULL
 
                     WHERE administrateur_id = ?
                 `,
-                [
-                    counter,
-                    adminId
-                ]
+                [adminId]
             );
 
-            const challenge =
+            const authorization =
                 await createChallenge(
                     connection,
                     adminId,
                     sessionHash,
                     "generation",
                     null,
-                    operationData
+                    {
+                        ...operationData,
+
+                        administrator_fingerprint:
+                            getAdministratorFingerprint(admin)
+                    }
                 );
 
             return {
                 valid: true,
 
                 authorization_token:
-                    challenge.token
+                    authorization.token
             };
         }
     );
@@ -1575,7 +1603,7 @@ async function authorizeLicenseGeneration(request)
         }
 
         throw securityError(
-            "Code Authenticator incorrect ou déjà utilisé.",
+            "Code de sécurité incorrect.",
             401
         );
     }
@@ -1600,21 +1628,25 @@ async function consumeLicenseGenerationAuthorization(
     request
 )
 {
-    const adminId = request.user.id;
+    const adminId =
+        request.user.id;
 
-    const sessionHash = getSessionHash(request);
+    const sessionHash =
+        getSessionHash(request);
 
     const token =
         request.body?.authorization_token;
 
-    const operationData = validateGenerationData(
-        request.body
-    );
+    const operationData =
+        validateGenerationData(
+            request.body
+        );
 
-    await lockAdministrator(
-        connection,
-        adminId
-    );
+    const admin =
+        await lockAdministrator(
+            connection,
+            adminId
+        );
 
     const configuration =
         await getSecurityConfiguration(
@@ -1642,6 +1674,11 @@ async function consumeLicenseGenerationAuthorization(
         token
     );
 
+    verifyAdministratorFingerprint(
+        admin,
+        challenge
+    );
+
     const storedData =
         typeof challenge.donnees_operation === "string"
             ? JSON.parse(challenge.donnees_operation)
@@ -1653,7 +1690,7 @@ async function consumeLicenseGenerationAuthorization(
         storedData.produit_id !==
             operationData.produit_id ||
 
-               storedData.professeur_id !==
+        storedData.professeur_id !==
             operationData.professeur_id ||
 
         storedData.type_licence !==
@@ -1731,7 +1768,7 @@ async function sendLicenseGenerationNotification(
             `Professeur : ${generationData.professeur.prenom} ` +
             `${generationData.professeur.nom}\n` +
 
-                       `Type de licence : ${generationData.type_licence === "pro" ? "PRO" : "ÉLÈVE"}\n` +
+            `Type de licence : ${generationData.type_licence === "pro" ? "PRO" : "ÉLÈVE"}\n` +
 
             `Nombre de licences : ${generationData.nombre_licences}\n` +
 
@@ -1741,7 +1778,7 @@ async function sendLicenseGenerationNotification(
 
             `Date : ${new Date().toISOString()}\n\n` +
 
-            "Cette opération a été autorisée par Authenticator.\n\n" +
+            "Cette opération a été autorisée par un code de sécurité reçu par e-mail.\n\n" +
 
             "Si vous n'êtes pas à l'origine de cette opération, " +
             "vérifiez immédiatement la sécurité de votre compte."
@@ -1755,8 +1792,8 @@ async function sendLicenseGenerationNotification(
 module.exports = {
     beginLicenseSecurityConfiguration,
     verifyLicenseConfigurationEmail,
-    activateLicenseSecurity,
     getLicenseSecurityStatus,
+    requestLicenseGenerationEmail,
     authorizeLicenseGeneration,
     consumeLicenseGenerationAuthorization,
     sendLicenseGenerationNotification

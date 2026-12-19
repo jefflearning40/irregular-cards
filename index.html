@@ -2530,10 +2530,10 @@
 
             </div>
 
-            <div class="admin-license-field">
+                       <div class="admin-license-field">
 
                 <label for="admin-license-security-code">
-                    Code de sécurité Authenticator
+                    Code de sécurité reçu par e-mail
                 </label>
 
                 <input
@@ -2542,11 +2542,19 @@
                     inputmode="numeric"
                     autocomplete="one-time-code"
                     pattern="[0-9]{6}"
+                    minlength="6"
                     maxlength="6"
-                    required
+                    disabled
                 >
 
             </div>
+
+            <p
+                id="admin-license-generation-countdown"
+                class="admin-account-security-countdown"
+                role="timer"
+                hidden
+            ></p>
 
             <p
                 id="admin-license-create-message"
@@ -2559,7 +2567,7 @@
                 type="submit"
                 disabled
             >
-                Générer les licences
+                Recevoir le code par e-mail
             </button>
 
         </form>
@@ -2618,7 +2626,43 @@
 
         </div>
 
-        <div id="admin-licenses-list"></div>
+                <!-- =================================================
+             TABLEAU DES LICENCES
+        ================================================== -->
+
+        <p
+            id="admin-licenses-list-message"
+            aria-live="polite"
+        ></p>
+
+        <div
+            id="admin-licenses-list"
+            class="admin-table-wrapper"
+        >
+
+            <table class="admin-table">
+
+                <thead>
+
+                    <tr>
+                        <th>ID</th>
+                        <th>Produit</th>
+                        <th>Type</th>
+                        <th>Professeur</th>
+                        <th>Élève</th>
+                        <th>Origine</th>
+                        <th>Périodicité</th>
+                        <th>Statut</th>
+                    </tr>
+
+                </thead>
+
+                <tbody id="admin-license-table-body">
+                </tbody>
+
+            </table>
+
+        </div>
 
     </div>
 
@@ -3045,7 +3089,7 @@
         <div class="admin-system-info">
 
             <p>
-                PROTECTION TOTP ..........
+                 PROTECTION PAR E-MAIL ..........
                 <span id="admin-license-security-status">
                     STATUT EN ATTENTE
                 </span>
@@ -3140,57 +3184,7 @@
             </div>
 
 
-            <!-- =========================================
-                 ÉTAPE 3 — CONFIGURATION DU TOTP
-            ========================================== -->
 
-            <div
-                id="admin-account-totp-configuration"
-                hidden
-            >
-
-                <p>
-                    Enregistrez cette clé dans votre
-                    application Authenticator.
-                </p>
-
-                <div class="admin-account-field">
-
-                    <label for="admin-account-totp-secret">
-                        Clé de configuration TOTP
-                    </label>
-
-                    <input
-                        id="admin-account-totp-secret"
-                        type="text"
-                        autocomplete="off"
-                        spellcheck="false"
-                        readonly
-                    >
-
-                </div>
-
-                <div class="admin-account-field">
-
-                    <label for="admin-account-totp-code">
-                        Code TOTP à 6 chiffres
-                    </label>
-
-                    <input
-                        id="admin-account-totp-code"
-                        type="text"
-                        inputmode="numeric"
-                        pattern="[0-9]{6}"
-                        minlength="6"
-                        maxlength="6"
-                        autocomplete="off"
-                        placeholder="000000"
-                        disabled
-                    >
-
-                </div>
-
-            </div>
 
 
             <!-- =========================================
