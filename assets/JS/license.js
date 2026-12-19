@@ -108,25 +108,151 @@ licenseKey.addEventListener(
 
 /* ==========================================================
    ACTIVATION DE LA LICENCE
-   VALIDATION API À INTÉGRER ULTÉRIEUREMENT
 ========================================================== */
+
+let licenseActivationInProgress = false;
+
 
 licenseForm.addEventListener(
     "submit",
-    (event) =>
+    async (event) =>
     {
         event.preventDefault();
 
+
+        if (licenseActivationInProgress)
+        {
+            return;
+        }
+
+
+        const cleLicence =
+            licenseKey.value.trim().toUpperCase();
+
+
         licenseMessage.classList.remove(
+            "license-message--error",
             "license-message--success"
         );
 
-        licenseMessage.classList.add(
-            "license-message--error"
-        );
+
+        if (
+            !/^[A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}$/.test(cleLicence)
+        )
+        {
+            licenseMessage.classList.add(
+                "license-message--error"
+            );
+
+            licenseMessage.textContent =
+                "Format de clé de licence invalide.";
+
+            return;
+        }
+
+
+        const sessionToken =
+            apiToken;
+
+
+        licenseActivationInProgress = true;
+
+        licenseKey.disabled = true;
+
+        licenseActivateButton.disabled = true;
+
+        licenseModalClose.disabled = true;
+
+        licenseLaterButton.disabled = true;
+
+
+        licenseActivateButton.textContent =
+            "Activation en cours...";
+
 
         licenseMessage.textContent =
-            "Le service d'activation n'est pas encore disponible.";
+            "Vérification de votre clé de licence...";
+
+
+        try
+        {
+            const data =
+                await activateStudentLicense(
+                    cleLicence
+                );
+
+
+            if (
+                apiToken !== sessionToken ||
+                currentRole !== "eleve" ||
+                licenseModal.hidden
+            )
+            {
+                return;
+            }
+
+
+            if (
+                !data.licence ||
+                data.licence.statut !== "active"
+            )
+            {
+                throw new Error(
+                    "Réponse d'activation invalide."
+                );
+            }
+
+
+            licenseMessage.classList.add(
+                "license-message--success"
+            );
+
+
+            licenseMessage.textContent =
+                data.message ||
+                "Votre licence a été activée avec succès.";
+
+
+            licenseKey.value = "";
+        }
+        catch (error)
+        {
+            if (
+                apiToken !== sessionToken ||
+                licenseModal.hidden
+            )
+            {
+                return;
+            }
+
+
+            licenseMessage.classList.add(
+                "license-message--error"
+            );
+
+
+            licenseMessage.textContent =
+                error.message ||
+                "Impossible d'activer votre licence.";
+        }
+        finally
+        {
+            licenseActivationInProgress = false;
+
+            licenseKey.disabled = false;
+
+            licenseModalClose.disabled = false;
+
+            licenseLaterButton.disabled = false;
+
+
+            licenseActivateButton.disabled =
+                licenseKey.value.replace(/-/g, "").length !== 16;
+
+
+            licenseActivateButton.textContent =
+                "Activer ma licence";
+        }
     }
 );
 

@@ -40,6 +40,14 @@ const {
 } =
     require("../services/license-security");
 
+    const {
+    generateLicenseKey,
+    hashLicenseKey,
+    encryptLicenseKey,
+    decryptLicenseKey
+} =
+    require("../services/license-key");
+
 const {
     beginAccountSecurity,
     confirmAccountSecurity,
@@ -525,6 +533,22 @@ router.post(
                 index++
             )
             {
+                const cleLicence =
+                    generateLicenseKey();
+
+
+                const cleHash =
+                    hashLicenseKey(
+                        cleLicence
+                    );
+
+
+                const cleChiffree =
+                    encryptLicenseKey(
+                        cleLicence
+                    );
+
+
                 const [resultat] =
                     await connection.query(
                         `
@@ -536,6 +560,7 @@ router.post(
                                 professeur_id,
                                 eleve_id,
                                 cle_hash,
+                                cle_chiffree,
                                 origine,
                                 periodicite,
                                 statut
@@ -548,7 +573,8 @@ router.post(
                                 ?,
                                 ?,
                                 NULL,
-                                NULL,
+                                ?,
+                                ?,
                                 'administrative',
                                 ?,
                                 'disponible'
@@ -559,6 +585,8 @@ router.post(
                             type_licence,
                             administrateurId,
                             professeur_id,
+                            cleHash,
+                            cleChiffree,
                             periodicite
                         ]
                     );
@@ -836,6 +864,7 @@ router.get(
                     l.administrateur_id,
                     l.professeur_id,
                     l.eleve_id,
+                    l.cle_chiffree,
                     l.origine,
                     l.periodicite,
                     l.statut,
@@ -875,10 +904,49 @@ router.get(
                     });
                 }
 
-                return response.status(200).json({
-                    licences:
-                        licences
-                });
+
+                try
+                {
+                    const licencesAvecCles =
+                        licences.map(
+                            (licence) =>
+                            {
+                                const {
+                                    cle_chiffree,
+                                    ...donnees
+                                } = licence;
+
+
+                                return {
+                                    ...donnees,
+
+                                    cle_licence:
+                                        decryptLicenseKey(
+                                            cle_chiffree
+                                        )
+                                };
+                            }
+                        );
+
+
+                    return response.status(200).json({
+                        licences:
+                            licencesAvecCles
+                    });
+                }
+                catch (error)
+                {
+                    console.error(
+                        "Erreur de déchiffrement des licences :",
+                        error.name
+                    );
+
+
+                    return response.status(500).json({
+                        error:
+                            "Impossible de déchiffrer les licences"
+                    });
+                }
             }
         );
     }

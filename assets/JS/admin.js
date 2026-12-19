@@ -8144,9 +8144,7 @@ function createAdminLicenseRow(
 )
 {
     const row =
-        document.createElement(
-            "tr"
-        );
+        document.createElement("tr");
 
 
     const teacherName =
@@ -8163,6 +8161,8 @@ function createAdminLicenseRow(
         licence.id,
 
         licence.produit_nom || "-",
+
+        licence.cle_licence || "Non générée",
 
         adminLicenseTypeLabels[
             licence.type_licence
@@ -8186,16 +8186,89 @@ function createAdminLicenseRow(
     ];
 
 
-    for (const value of values)
+    for (const [index, value] of values.entries())
     {
         const cell =
-            document.createElement(
-                "td"
-            );
+            document.createElement("td");
 
 
         cell.textContent =
             value;
+
+
+        if (
+            index === 2 &&
+            licence.cle_licence
+        )
+        {
+            const copyButton =
+                document.createElement("button");
+
+
+            copyButton.type =
+                "button";
+
+
+            copyButton.className =
+                "admin-button";
+
+
+            copyButton.textContent =
+                "[ COPIER ]";
+
+
+            copyButton.addEventListener(
+                "click",
+                async () =>
+                {
+                    if (
+                        !apiToken ||
+                        currentRole !== "administrateur" ||
+                        adminLicensesSession !== apiToken
+                    )
+                    {
+                        return;
+                    }
+
+
+                    try
+                    {
+                        await navigator.clipboard.writeText(
+                            licence.cle_licence
+                        );
+
+
+                        copyButton.textContent =
+                            "[ COPIÉ ]";
+
+
+                        setTimeout(
+                            () =>
+                            {
+                                copyButton.textContent =
+                                    "[ COPIER ]";
+                            },
+                            1500
+                        );
+                    }
+                    catch (error)
+                    {
+                        copyButton.textContent =
+                            "[ ÉCHEC ]";
+                    }
+                }
+            );
+
+
+            cell.appendChild(
+                document.createElement("br")
+            );
+
+
+            cell.appendChild(
+                copyButton
+            );
+        }
 
 
         row.appendChild(
@@ -8222,19 +8295,15 @@ function displayAdminLicenses(
     if (licences.length === 0)
     {
         const row =
-            document.createElement(
-                "tr"
-            );
+            document.createElement("tr");
 
 
         const cell =
-            document.createElement(
-                "td"
-            );
+            document.createElement("td");
 
 
         cell.colSpan =
-            8;
+            9;
 
 
         cell.textContent =

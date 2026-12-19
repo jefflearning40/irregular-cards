@@ -3471,3 +3471,94 @@ async function getAdminLicenses()
     return await response.json();
 }
 
+/* ==========================================================
+   ACTIVATION D'UNE LICENCE ÉLÈVE
+========================================================== */
+
+async function activateStudentLicense(
+    cleLicence
+)
+{
+    if (
+        !apiToken ||
+        currentRole !== "eleve"
+    )
+    {
+        throw new Error(
+            "Accès réservé aux élèves."
+        );
+    }
+
+
+    let response;
+
+
+    try
+    {
+        response =
+            await fetch(
+                `${API_URL}/eleves/licences/activation`,
+                {
+                    method:
+                        "POST",
+
+                    headers: {
+                        "Content-Type":
+                            "application/json",
+
+                        "Authorization":
+                            `Bearer ${apiToken}`
+                    },
+
+                    cache:
+                        "no-store",
+
+                    body:
+                        JSON.stringify({
+                            cle_licence:
+                                cleLicence
+                        })
+                }
+            );
+    }
+    catch (error)
+    {
+        throw new Error(
+            "Serveur indisponible."
+        );
+    }
+
+
+    let data;
+
+
+    try
+    {
+        data =
+            await response.json();
+    }
+    catch (error)
+    {
+        throw new Error(
+            "Réponse du serveur invalide."
+        );
+    }
+
+
+    if (!response.ok)
+    {
+        const error =
+            new Error(
+                data.error ||
+                "Impossible d'activer la licence."
+            );
+
+        error.status =
+            response.status;
+
+        throw error;
+    }
+
+
+    return data;
+}

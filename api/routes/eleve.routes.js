@@ -11,10 +11,15 @@ const bcrypt = require("bcrypt");
 
 const {
     verifyToken,
-    requireProfessor
+    requireProfessor,
+    requireStudent
 } = require("../middleware/auth.middleware");
 
 const database = require("../database");
+
+const {
+    hashLicenseKey
+} = require("../services/license-key");
 
 
 /* ==========================================================
@@ -955,6 +960,387 @@ router.delete(
     }
 );
 
+/* ==========================================================
+   ACTIVATION D'UNE LICENCE ÉLÈVE
+========================================================== */
+
+router.post(
+    "/licences/activation",
+    verifyToken,
+    requireStudent,
+    async (request, response) =>
+    {
+        response.setHeader(
+            "Cache-Control",
+            "no-store"
+        );
+
+
+        const eleveId =
+            request.user.id;
+
+
+        const cleLicence =
+            typeof request.body?.cle_licence === "string"
+                ? request.body.cle_licence.trim().toUpperCase()
+                : "";
+
+
+        if (
+            !/^[A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}$/.test(cleLicence)
+        )
+        {
+            return response.status(400).json({
+                error: "Format de clé de licence invalide."
+            });
+        }
+
+
+        let connection;
+
+
+        try
+        {
+            connection =
+                await database.promise().getConnection();
+
+
+            await connection.beginTransaction();
+
+
+            /* ==============================================
+               VÉRIFICATION DE L'ÉLÈVE
+            ============================================== */
+
+            const [eleves] =
+                await connection.query(
+                    `
+                        SELECT
+                            id,
+                            professeur_id
+                        FROM eleve
+                        WHERE id = ?
+                        FOR UPDATE
+                    `,
+                    [eleveId]
+                );
+
+
+            if (eleves.length === 0)
+            {
+                await connection.rollback();
+
+                return response.status(404).json({
+                    error: "Élève introuvable."
+                });
+            }
+
+
+            const professeurId =
+                eleves[0].professeur_id;
+
+
+            /* ==============================================
+               RECHERCHE DE LA LICENCE
+            ============================================== */
+
+            const cleHash =
+                hashLicenseKey(cleLicence);
+
+
+            const [licences] =
+                await connection.query(
+                    `
+                        SELECT
+                            id,
+                            produit_id,
+                            professeur_id,
+                            eleve_id,
+                            type_licence,
+                            periodicite,
+                            statut
+                        FROM licence
+                        WHERE cle_hash = ?
+                        FOR UPDATE
+                    `,
+                    [cleHash]
+                );
+
+
+            if (licences.length === 0)
+            {
+                await connection.rollback();
+
+                return response.status(404).json({
+                    error: "Clé de licence invalide."
+                });
+            }
+
+
+            const licence =
+                licences[0];
+
+
+            /* ==============================================
+               VÉRIFICATION DU TYPE ET DU PROFESSEUR
+            ============================================== */
+
+            if (
+                licence.type_licence !== "eleve" ||
+                Number(licence.professeur_id) !==
+                    Number(professeurId)
+            )
+            {
+                await connection.rollback();
+
+                return response.status(403).json({
+                    error: "Cette licence ne peut pas être utilisée avec votre compte."
+                });
+            }
+
+
+            /* ==============================================
+               VÉRIFICATION DE LA DISPONIBILITÉ
+            ============================================== */
+
+            if (
+                !["disponible", "attribuee"].includes(
+                    licence.statut
+                ) ||
+                (
+                    licence.eleve_id !== null &&
+                    Number(licence.eleve_id) !== eleveId
+                )
+            )
+            {
+                await connection.rollback();
+
+                return response.status(409).json({
+                    error: "Cette licence n'est plus disponible."
+                });
+            }
+
+
+            /* ==============================================
+               VÉRIFICATION DES LICENCES EXISTANTES
+            ============================================== */
+
+            const [licencesActives] =
+                await connection.query(
+                    `
+                        SELECT id
+                        FROM licence
+                        WHERE eleve_id = ?
+                        AND produit_id = ?
+                        AND type_licence = 'eleve'
+                        AND statut = 'active'
+                        AND date_expiration > NOW()
+                        FOR UPDATE
+                    `,
+                    [
+                        eleveId,
+                        licence.produit_id
+                    ]
+                );
+
+
+            if (licencesActives.length > 0)
+            {
+                await connection.rollback();
+
+                return response.status(409).json({
+                    error: "Vous possédez déjà une licence active pour ce produit."
+                });
+            }
+
+
+            /* ==============================================
+               ATTRIBUTION À L'ÉLÈVE
+            ============================================== */
+
+            await connection.query(
+                `
+                    UPDATE licence
+                    SET
+                        eleve_id = ?,
+                        date_attribution =
+                            COALESCE(date_attribution, NOW()),
+                        statut = 'attribuee'
+                    WHERE id = ?
+                `,
+                [
+                    eleveId,
+                    licence.id
+                ]
+            );
+
+
+            /* ==============================================
+               HISTORIQUE DE L'ATTRIBUTION
+            ============================================== */
+
+            if (
+                licence.eleve_id === null ||
+                licence.statut === "disponible"
+            )
+            {
+                await connection.query(
+                    `
+                        INSERT INTO historique_licence
+                        (
+                            licence_id,
+                            action,
+                            utilisateur_type,
+                            utilisateur_id,
+                            ancien_statut,
+                            nouveau_statut,
+                            commentaire
+                        )
+                        VALUES
+                        (
+                            ?,
+                            'attribution_eleve',
+                            'eleve',
+                            ?,
+                            ?,
+                            'attribuee',
+                            ?
+                        )
+                    `,
+                    [
+                        licence.id,
+                        eleveId,
+                        licence.statut,
+                        "Attribution par clé de licence."
+                    ]
+                );
+            }
+
+
+            /* ==============================================
+               ACTIVATION ET DATE D'EXPIRATION
+            ============================================== */
+
+            await connection.query(
+                `
+                    UPDATE licence
+                    SET
+                        statut = 'active',
+                        date_activation = NOW(),
+                        date_expiration =
+                            CASE
+                                WHEN periodicite = 'mensuelle'
+                                THEN DATE_ADD(
+                                    NOW(),
+                                    INTERVAL 1 MONTH
+                                )
+                                WHEN periodicite = 'annuelle'
+                                THEN DATE_ADD(
+                                    NOW(),
+                                    INTERVAL 1 YEAR
+                                )
+                            END
+                    WHERE id = ?
+                `,
+                [licence.id]
+            );
+
+
+            /* ==============================================
+               HISTORIQUE DE L'ACTIVATION
+            ============================================== */
+
+            await connection.query(
+                `
+                    INSERT INTO historique_licence
+                    (
+                        licence_id,
+                        action,
+                        utilisateur_type,
+                        utilisateur_id,
+                        ancien_statut,
+                        nouveau_statut,
+                        commentaire
+                    )
+                    VALUES
+                    (
+                        ?,
+                        'activation',
+                        'eleve',
+                        ?,
+                        'attribuee',
+                        'active',
+                        ?
+                    )
+                `,
+                [
+                    licence.id,
+                    eleveId,
+                    "Activation depuis l'UNLOCKER."
+                ]
+            );
+
+
+            /* ==============================================
+               RÉCUPÉRATION DE LA LICENCE ACTIVÉE
+            ============================================== */
+
+            const [licencesActivees] =
+                await connection.query(
+                    `
+                        SELECT
+                            id,
+                            produit_id,
+                            type_licence,
+                            professeur_id,
+                            eleve_id,
+                            periodicite,
+                            statut,
+                            date_attribution,
+                            date_activation,
+                            date_expiration
+                        FROM licence
+                        WHERE id = ?
+                    `,
+                    [licence.id]
+                );
+
+
+            await connection.commit();
+
+
+            return response.status(200).json({
+                message: "Votre licence a été activée avec succès.",
+                licence: licencesActivees[0]
+            });
+        }
+        catch (error)
+        {
+            if (connection)
+            {
+                await connection.rollback();
+            }
+
+
+            console.error(
+                "Erreur d'activation de licence :",
+                error.code || error.name
+            );
+
+
+            return response.status(500).json({
+                error: "Impossible d'activer la licence actuellement."
+            });
+        }
+        finally
+        {
+            if (connection)
+            {
+                connection.release();
+            }
+        }
+    }
+);
 
 /* ==========================================================
    EXPORT
