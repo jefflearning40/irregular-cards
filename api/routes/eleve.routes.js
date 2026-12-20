@@ -1376,18 +1376,46 @@ router.get(
                             periodicite,
                             statut,
                             date_activation,
-                            date_expiration
+                            date_expiration,
+
+                            DATE_FORMAT(
+                                date_expiration,
+                                '%d/%m/%Y'
+                            ) AS date_expiration_formatee,
+
+                            CASE
+                                WHEN statut = 'revoquee'
+                                    THEN 'revoquee'
+
+                                WHEN statut = 'suspendue'
+                                    THEN 'suspendue'
+
+                                WHEN statut = 'expiree'
+                                    THEN 'expiree'
+
+                                WHEN statut = 'active'
+                                    AND date_expiration <= NOW()
+                                    THEN 'expiree'
+
+                                WHEN statut = 'active'
+                                    AND date_activation <= NOW()
+                                    AND date_expiration > NOW()
+                                    THEN 'active'
+
+                                ELSE 'non_active'
+                            END AS statut_reel
 
                         FROM licence
 
                         WHERE eleve_id = ?
                         AND produit_id = ?
                         AND type_licence = 'eleve'
-                        AND statut = 'active'
-                        AND date_activation <= NOW()
-                        AND date_expiration > NOW()
 
-                        ORDER BY date_expiration DESC
+                        ORDER BY
+                            (statut_reel = 'active') DESC,
+                            date_activation DESC,
+                            date_creation DESC,
+                            id DESC
 
                         LIMIT 1
                     `,
@@ -1402,14 +1430,25 @@ router.get(
             {
                 return response.status(200).json({
                     licence_active: false,
+                    statut_licence: "aucune",
                     licence: null
                 });
             }
 
 
+            const licence =
+                licences[0];
+
+
             return response.status(200).json({
-                licence_active: true,
-                licence: licences[0]
+                licence_active:
+                    licence.statut_reel === "active",
+
+                statut_licence:
+                    licence.statut_reel,
+
+                licence:
+                    licence
             });
         }
         catch (error)

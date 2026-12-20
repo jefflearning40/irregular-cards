@@ -1184,7 +1184,7 @@ async function completeLogin(loginData)
 
             if (!licenseStatus.licence_active)
             {
-                openLicenseModal();
+                openLicenseModal(licenseStatus);
             }
         }
         catch (error)

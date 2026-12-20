@@ -142,7 +142,7 @@ function resetLicenseModal()
    OUVERTURE DE LA MODALE
 ========================================================== */
 
-function openLicenseModal()
+function openLicenseModal(licenseStatus = null)
 {
     if (licenseActivationInProgress)
     {
@@ -151,6 +151,76 @@ function openLicenseModal()
 
 
     resetLicenseModal();
+
+
+    switch (licenseStatus?.statut_licence)
+    {
+        case "expiree":
+        {
+            const dateExpiration =
+                licenseStatus.licence?.date_expiration_formatee;
+
+
+            licenseModalTitle.textContent =
+                "Votre licence a expiré";
+
+
+            licenseModalDescription.textContent =
+                (
+                    dateExpiration
+                        ? `Votre licence est arrivée à expiration le ${dateExpiration}.`
+                        : "Votre licence est arrivée à expiration."
+                ) +
+                " Veuillez contacter votre professeur afin d'obtenir une nouvelle clé de licence et retrouver l'accès à votre espace d'apprentissage.";
+
+            break;
+        }
+
+
+        case "suspendue":
+        {
+            licenseModalTitle.textContent =
+                "Votre licence est suspendue";
+
+
+            licenseModalDescription.textContent =
+                "Votre licence est actuellement suspendue. Veuillez contacter votre professeur afin de régulariser votre situation.";
+
+            break;
+        }
+
+
+        case "revoquee":
+        {
+            licenseModalTitle.textContent =
+                "Votre licence a été révoquée";
+
+
+            licenseModalDescription.textContent =
+                "Votre licence n'est plus valide. Veuillez contacter votre professeur afin d'obtenir une nouvelle clé de licence.";
+
+            break;
+        }
+
+
+        case "non_active":
+        {
+            licenseModalTitle.textContent =
+                "Votre licence n'est pas active";
+
+
+            licenseModalDescription.textContent =
+                "Veuillez contacter votre professeur ou saisir une clé de licence valide pour accéder à votre espace d'apprentissage.";
+
+            break;
+        }
+
+
+        default:
+        {
+            break;
+        }
+    }
 
 
     licenseModal.hidden = false;

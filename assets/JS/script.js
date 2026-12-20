@@ -76,7 +76,7 @@ learningButton.addEventListener(
                 }
                 else
                 {
-                    openLicenseModal();
+                    openLicenseModal(licenseStatus);
                 }
             }
             catch (error)
@@ -183,7 +183,7 @@ statisticsButton.addEventListener(
 
             if (!licenseStatus.licence_active)
             {
-                openLicenseModal();
+              openLicenseModal(licenseStatus);  
 
                 return;
             }

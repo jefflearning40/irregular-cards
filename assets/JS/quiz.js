@@ -344,7 +344,7 @@ quizButton.addEventListener(
 
             if (!licenseStatus.licence_active)
             {
-                openLicenseModal();
+                openLicenseModal(licenseStatus);
 
                 return;
             }
@@ -440,7 +440,7 @@ quizStartButton.addEventListener(
             {
                 closeQuizModal();
 
-                openLicenseModal();
+                openLicenseModal(licenseStatus);
 
                 return;
             }
