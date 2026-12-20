@@ -3562,3 +3562,87 @@ async function activateStudentLicense(
 
     return data;
 }
+/* ==========================================================
+   VÉRIFICATION DE LA LICENCE ÉLÈVE
+========================================================== */
+
+async function getStudentLicenseStatus()
+{
+    if (
+        !apiToken ||
+        currentRole !== "eleve"
+    )
+    {
+        throw new Error(
+            "Accès réservé aux élèves."
+        );
+    }
+
+
+    let response;
+
+
+    try
+    {
+        response = await fetch(
+            `${API_URL}/eleves/licences/statut`,
+            {
+                method: "GET",
+
+                headers: {
+                    "Authorization":
+                        `Bearer ${apiToken}`
+                },
+
+                cache: "no-store"
+            }
+        );
+    }
+    catch (error)
+    {
+        throw new Error(
+            "Serveur indisponible."
+        );
+    }
+
+
+    let data;
+
+
+    try
+    {
+        data = await response.json();
+    }
+    catch (error)
+    {
+        throw new Error(
+            "Réponse du serveur invalide."
+        );
+    }
+
+
+    if (!response.ok)
+    {
+        const error = new Error(
+            data.error ||
+            "Impossible de vérifier la licence."
+        );
+
+        error.status = response.status;
+
+        throw error;
+    }
+
+
+    if (
+        typeof data.licence_active !== "boolean"
+    )
+    {
+        throw new Error(
+            "Statut de licence invalide."
+        );
+    }
+
+
+    return data;
+}

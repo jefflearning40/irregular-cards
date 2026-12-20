@@ -291,10 +291,19 @@ quizModalCloseButton.addEventListener(
    OUVERTURE DU QUIZ OU DE LA DÉMONSTRATION
 ========================================================== */
 
+let quizLicenseCheckInProgress = false;
+
+
 quizButton.addEventListener(
     "click",
-    () =>
+    async () =>
     {
+        if (quizLicenseCheckInProgress)
+        {
+            return;
+        }
+
+
         /* VISITEUR NON CONNECTÉ */
 
         if (
@@ -310,17 +319,68 @@ quizButton.addEventListener(
 
         /* ÉLÈVE CONNECTÉ */
 
-        quizModal.classList.add(
-            "quiz-modal--open"
-        );
+        const sessionToken =
+            apiToken;
 
-        quizModal.setAttribute(
-            "aria-hidden",
-            "false"
-        );
+
+        quizLicenseCheckInProgress = true;
+
+
+        try
+        {
+            const licenseStatus =
+                await getStudentLicenseStatus();
+
+
+            if (
+                apiToken !== sessionToken ||
+                currentRole !== "eleve" ||
+                !currentStudent
+            )
+            {
+                return;
+            }
+
+
+            if (!licenseStatus.licence_active)
+            {
+                openLicenseModal();
+
+                return;
+            }
+
+
+            quizModal.classList.add(
+                "quiz-modal--open"
+            );
+
+
+            quizModal.setAttribute(
+                "aria-hidden",
+                "false"
+            );
+        }
+        catch (error)
+        {
+            if (apiToken !== sessionToken)
+            {
+                return;
+            }
+
+
+            console.error(error);
+
+
+            alert(
+                "Impossible de vérifier votre licence. Veuillez réessayer ultérieurement."
+            );
+        }
+        finally
+        {
+            quizLicenseCheckInProgress = false;
+        }
     }
 );
-
 
 
 /* ==========================================================
@@ -329,39 +389,110 @@ quizButton.addEventListener(
 
 quizStartButton.addEventListener(
     "click",
-    () =>
+    async () =>
     {
-        if (!selectedDifficulty)
+        if (
+            !selectedDifficulty ||
+            quizLicenseCheckInProgress ||
+            !apiToken ||
+            currentRole !== "eleve" ||
+            !currentStudent
+        )
         {
             return;
         }
 
 
-        const questionCount =
-            QUIZ_CONFIG[
-                selectedDifficulty
-            ].questions;
+        const sessionToken =
+            apiToken;
 
 
-        quizModal.classList.remove(
-            "quiz-modal--open"
-        );
+        const difficulty =
+            selectedDifficulty;
 
 
-        quizModal.setAttribute(
-            "aria-hidden",
-            "true"
-        );
+        quizLicenseCheckInProgress = true;
+
+        quizStartButton.disabled = true;
 
 
-        initialiseQuizGame(
-            selectedDifficulty
-        );
+        try
+        {
+            const licenseStatus =
+                await getStudentLicenseStatus();
 
 
-        startForwardCrossing(
-            questionCount,
-            false
-        );
+            if (
+                apiToken !== sessionToken ||
+                currentRole !== "eleve" ||
+                !currentStudent ||
+                selectedDifficulty !== difficulty ||
+                !quizModal.classList.contains(
+                    "quiz-modal--open"
+                )
+            )
+            {
+                return;
+            }
+
+
+            if (!licenseStatus.licence_active)
+            {
+                closeQuizModal();
+
+                openLicenseModal();
+
+                return;
+            }
+
+
+            const questionCount =
+                QUIZ_CONFIG[
+                    difficulty
+                ].questions;
+
+
+            quizModal.classList.remove(
+                "quiz-modal--open"
+            );
+
+
+            quizModal.setAttribute(
+                "aria-hidden",
+                "true"
+            );
+
+
+            initialiseQuizGame(
+                difficulty
+            );
+
+
+            startForwardCrossing(
+                questionCount,
+                false
+            );
+        }
+        catch (error)
+        {
+            if (apiToken !== sessionToken)
+            {
+                return;
+            }
+
+
+            console.error(error);
+
+
+            alert(
+                "Impossible de démarrer le quiz. Veuillez réessayer ultérieurement."
+            );
+        }
+        finally
+        {
+            quizLicenseCheckInProgress = false;
+
+            updateQuizStartButton();
+        }
     }
 );

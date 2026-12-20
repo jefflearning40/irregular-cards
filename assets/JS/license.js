@@ -10,8 +10,17 @@ const licenseModal =
 const licenseModalClose =
     document.getElementById("license-modal-close");
 
+const licenseModalTitle =
+    document.getElementById("license-modal-title");
+
+const licenseModalDescription =
+    document.getElementById("license-modal-description");
+
 const licenseForm =
     document.getElementById("license-form");
+
+const licenseField =
+    document.getElementById("license-field");
 
 const licenseKey =
     document.getElementById("license-key");
@@ -25,14 +34,59 @@ const licenseActivateButton =
 const licenseLaterButton =
     document.getElementById("license-later-button");
 
+const licenseAccessButton =
+    document.getElementById("license-access-button");
+
+const licenseInformation =
+    document.getElementById("license-information");
+
 
 /* ==========================================================
-   OUVERTURE DE LA MODALE
+   ÉTAT DE L'ACTIVATION
 ========================================================== */
 
-function openLicenseModal()
+let licenseActivationInProgress = false;
+
+let licenseActivationSuccessful = false;
+
+let licenseActivationSession = null;
+
+
+/* ==========================================================
+   AFFICHAGE DES ÉLÉMENTS
+========================================================== */
+
+function setLicenseElementVisibility(
+    element,
+    visible
+)
 {
+    element.hidden = !visible;
+
+    element.style.display =
+        visible ? "" : "none";
+}
+
+
+/* ==========================================================
+   ÉTAT INITIAL DE LA MODALE
+========================================================== */
+
+function resetLicenseModal()
+{
+    licenseActivationSuccessful = false;
+
+    licenseActivationSession = null;
+
     licenseForm.reset();
+
+
+    licenseModalTitle.textContent =
+        "Activation de la licence";
+
+    licenseModalDescription.textContent =
+        "Saisissez la clé de licence transmise par votre professeur pour débloquer votre espace d'apprentissage.";
+
 
     licenseMessage.textContent = "";
 
@@ -41,7 +95,63 @@ function openLicenseModal()
         "license-message--success"
     );
 
+
+    setLicenseElementVisibility(
+        licenseField,
+        true
+    );
+
+    setLicenseElementVisibility(
+        licenseActivateButton,
+        true
+    );
+
+    setLicenseElementVisibility(
+        licenseLaterButton,
+        true
+    );
+
+    setLicenseElementVisibility(
+        licenseInformation,
+        true
+    );
+
+    setLicenseElementVisibility(
+        licenseAccessButton,
+        false
+    );
+
+
+    licenseKey.disabled = false;
+
     licenseActivateButton.disabled = true;
+
+    licenseAccessButton.disabled = true;
+
+    licenseModalClose.disabled = false;
+
+    licenseLaterButton.disabled = false;
+
+
+    licenseActivateButton.textContent =
+        "Activer ma licence";
+}
+
+
+/* ==========================================================
+   OUVERTURE DE LA MODALE
+========================================================== */
+
+function openLicenseModal()
+{
+    if (licenseActivationInProgress)
+    {
+        return;
+    }
+
+
+    resetLicenseModal();
+
 
     licenseModal.hidden = false;
 
@@ -60,11 +170,11 @@ function openLicenseModal()
 
 function closeLicenseModal()
 {
-    licenseForm.reset();
+    if (licenseActivationInProgress)
+    {
+        return;
+    }
 
-    licenseMessage.textContent = "";
-
-    licenseActivateButton.disabled = true;
 
     licenseModal.hidden = true;
 
@@ -73,7 +183,89 @@ function closeLicenseModal()
         "true"
     );
 
-    document.getElementById("learning-button").focus();
+
+    resetLicenseModal();
+
+
+    document.getElementById(
+        "learning-button"
+    ).focus();
+}
+
+
+/* ==========================================================
+   AFFICHAGE APRÈS ACTIVATION RÉUSSIE
+========================================================== */
+
+function showLicenseActivationSuccess(
+    message
+)
+{
+    licenseActivationSuccessful = true;
+
+    licenseActivationSession = apiToken;
+
+
+    licenseModalTitle.textContent =
+        "Licence activée";
+
+
+    licenseModalDescription.textContent =
+        "Votre espace d'apprentissage est désormais accessible.";
+
+
+    licenseKey.value = "";
+
+    licenseKey.disabled = true;
+
+
+    licenseMessage.classList.remove(
+        "license-message--error"
+    );
+
+    licenseMessage.classList.add(
+        "license-message--success"
+    );
+
+    licenseMessage.textContent =
+        message ||
+        "Votre licence a été activée avec succès.";
+
+
+    setLicenseElementVisibility(
+        licenseField,
+        false
+    );
+
+    setLicenseElementVisibility(
+        licenseActivateButton,
+        false
+    );
+
+    setLicenseElementVisibility(
+        licenseLaterButton,
+        false
+    );
+
+    setLicenseElementVisibility(
+        licenseInformation,
+        false
+    );
+
+    setLicenseElementVisibility(
+        licenseAccessButton,
+        true
+    );
+
+
+    licenseActivateButton.disabled = true;
+
+    licenseLaterButton.disabled = true;
+
+    licenseAccessButton.disabled = false;
+
+
+    licenseAccessButton.focus();
 }
 
 
@@ -85,16 +277,28 @@ licenseKey.addEventListener(
     "input",
     () =>
     {
+        if (
+            licenseActivationInProgress ||
+            licenseActivationSuccessful
+        )
+        {
+            return;
+        }
+
+
         const value = licenseKey.value
             .toUpperCase()
             .replace(/[^A-Z0-9]/g, "")
             .slice(0, 16);
 
+
         licenseKey.value =
             value.match(/.{1,4}/g)?.join("-") || "";
 
+
         licenseActivateButton.disabled =
             value.length !== 16;
+
 
         licenseMessage.textContent = "";
 
@@ -110,9 +314,6 @@ licenseKey.addEventListener(
    ACTIVATION DE LA LICENCE
 ========================================================== */
 
-let licenseActivationInProgress = false;
-
-
 licenseForm.addEventListener(
     "submit",
     async (event) =>
@@ -120,7 +321,10 @@ licenseForm.addEventListener(
         event.preventDefault();
 
 
-        if (licenseActivationInProgress)
+        if (
+            licenseActivationInProgress ||
+            licenseActivationSuccessful
+        )
         {
             return;
         }
@@ -203,17 +407,9 @@ licenseForm.addEventListener(
             }
 
 
-            licenseMessage.classList.add(
-                "license-message--success"
+            showLicenseActivationSuccess(
+                data.message
             );
-
-
-            licenseMessage.textContent =
-                data.message ||
-                "Votre licence a été activée avec succès.";
-
-
-            licenseKey.value = "";
         }
         catch (error)
         {
@@ -239,20 +435,52 @@ licenseForm.addEventListener(
         {
             licenseActivationInProgress = false;
 
-            licenseKey.disabled = false;
-
             licenseModalClose.disabled = false;
 
-            licenseLaterButton.disabled = false;
+
+            if (!licenseActivationSuccessful)
+            {
+                licenseKey.disabled = false;
+
+                licenseLaterButton.disabled = false;
 
 
-            licenseActivateButton.disabled =
-                licenseKey.value.replace(/-/g, "").length !== 16;
+                licenseActivateButton.disabled =
+                    licenseKey.value.replace(/-/g, "").length !== 16;
 
 
-            licenseActivateButton.textContent =
-                "Activer ma licence";
+                licenseActivateButton.textContent =
+                    "Activer ma licence";
+            }
         }
+    }
+);
+
+
+/* ==========================================================
+   ACCÉDER À MON ESPACE D'APPRENTISSAGE
+========================================================== */
+
+licenseAccessButton.addEventListener(
+    "click",
+    () =>
+    {
+        if (
+            licenseActivationInProgress ||
+            !licenseActivationSuccessful ||
+            !apiToken ||
+            apiToken !== licenseActivationSession ||
+            currentRole !== "eleve" ||
+            !currentStudent
+        )
+        {
+            return;
+        }
+
+
+        closeLicenseModal();
+
+        showClassroom();
     }
 );
 
@@ -289,30 +517,52 @@ licenseModal.addEventListener(
         {
             event.preventDefault();
 
-            closeLicenseModal();
+            if (!licenseActivationInProgress)
+            {
+                closeLicenseModal();
+            }
 
             return;
         }
+
 
         if (event.key !== "Tab")
         {
             return;
         }
 
+
         const focusableElements = [
             licenseModalClose,
             licenseKey,
             licenseActivateButton,
-            licenseLaterButton
-        ].filter(element => !element.disabled);
+            licenseLaterButton,
+            licenseAccessButton
+        ].filter(
+            element =>
+                !element.disabled &&
+                !element.hidden &&
+                element.getClientRects().length > 0
+        );
+
+
+        if (focusableElements.length === 0)
+        {
+            event.preventDefault();
+
+            return;
+        }
+
 
         const firstElement =
             focusableElements[0];
+
 
         const lastElement =
             focusableElements[
                 focusableElements.length - 1
             ];
+
 
         if (
             event.shiftKey &&
@@ -334,3 +584,10 @@ licenseModal.addEventListener(
         }
     }
 );
+
+
+/* ==========================================================
+   INITIALISATION
+========================================================== */
+
+resetLicenseModal();

@@ -211,6 +211,81 @@ function requireAdmin(
 
 
 /* ==========================================================
+   VÉRIFICATION DE LA LICENCE ÉLÈVE
+========================================================== */
+
+async function requireActiveStudentLicense(
+    request,
+    response,
+    next
+)
+{
+    if (
+        !request.user ||
+        request.user.role !== "eleve"
+    )
+    {
+        return response.status(403).json({
+            error: "Accès réservé aux élèves"
+        });
+    }
+
+
+    const eleveId =
+        request.user.id;
+
+    const produitId = 1;
+
+
+    try
+    {
+        const [licences] =
+            await database.promise().query(
+                `SELECT id
+                 FROM licence
+                 WHERE eleve_id = ?
+                   AND produit_id = ?
+                   AND type_licence = 'eleve'
+                   AND statut = 'active'
+                   AND date_activation <= NOW()
+                   AND date_expiration > NOW()
+                 LIMIT 1`,
+                [
+                    eleveId,
+                    produitId
+                ]
+            );
+
+
+        if (licences.length === 0)
+        {
+            return response.status(403).json({
+                error:
+                    "Une licence active est nécessaire pour accéder à ce service.",
+                code: "LICENSE_REQUIRED"
+            });
+        }
+    }
+    catch (error)
+    {
+        console.error(
+            "Erreur de vérification de licence :",
+            error.code || error.name
+        );
+
+        return response.status(503).json({
+            error:
+                "Impossible de vérifier la licence actuellement.",
+            code: "LICENSE_CHECK_UNAVAILABLE"
+        });
+    }
+
+
+    next();
+}
+
+
+/* ==========================================================
    EXPORTS
 ========================================================== */
 
@@ -218,5 +293,6 @@ module.exports = {
     verifyToken,
     requireProfessor,
     requireStudent,
-    requireAdmin
+    requireAdmin,
+    requireActiveStudentLicense
 };

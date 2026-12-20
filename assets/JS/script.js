@@ -28,20 +28,81 @@ const statisticsBackButton =
    ACCÈS À LA SALLE DE CLASSE
 ========================================================== */
 
+let classroomLicenseCheckInProgress = false;
+
+
 learningButton.addEventListener(
     "click",
-    () =>
+    async () =>
     {
+        if (classroomLicenseCheckInProgress)
+        {
+            return;
+        }
+
+
         if (
             currentRole === "eleve" &&
             currentStudent &&
             apiToken
         )
         {
-            showClassroom();
+            const sessionToken =
+                apiToken;
+
+
+            classroomLicenseCheckInProgress = true;
+
+
+            try
+            {
+                const licenseStatus =
+                    await getStudentLicenseStatus();
+
+
+                if (
+                    apiToken !== sessionToken ||
+                    currentRole !== "eleve" ||
+                    !currentStudent
+                )
+                {
+                    return;
+                }
+
+
+                if (licenseStatus.licence_active)
+                {
+                    showClassroom();
+                }
+                else
+                {
+                    openLicenseModal();
+                }
+            }
+            catch (error)
+            {
+                if (apiToken !== sessionToken)
+                {
+                    return;
+                }
+
+
+                console.error(error);
+
+
+                alert(
+                    "Impossible de vérifier votre licence. Veuillez réessayer ultérieurement."
+                );
+            }
+            finally
+            {
+                classroomLicenseCheckInProgress = false;
+            }
+
 
             return;
         }
+
 
         openDemoVideoModal("classroom");
     }
@@ -74,13 +135,83 @@ crossingButton.addEventListener(
    STATISTIQUES
 ========================================================== */
 
+let statisticsLicenseCheckInProgress = false;
+
+
 statisticsButton.addEventListener(
     "click",
     async () =>
     {
-        showStatistics();
+        if (statisticsLicenseCheckInProgress)
+        {
+            return;
+        }
 
-        await loadStudentStatistics();
+
+        if (
+            currentRole !== "eleve" ||
+            !currentStudent ||
+            !apiToken
+        )
+        {
+            return;
+        }
+
+
+        const sessionToken =
+            apiToken;
+
+
+        statisticsLicenseCheckInProgress = true;
+
+
+        try
+        {
+            const licenseStatus =
+                await getStudentLicenseStatus();
+
+
+            if (
+                apiToken !== sessionToken ||
+                currentRole !== "eleve" ||
+                !currentStudent
+            )
+            {
+                return;
+            }
+
+
+            if (!licenseStatus.licence_active)
+            {
+                openLicenseModal();
+
+                return;
+            }
+
+
+            showStatistics();
+
+            await loadStudentStatistics();
+        }
+        catch (error)
+        {
+            if (apiToken !== sessionToken)
+            {
+                return;
+            }
+
+
+            console.error(error);
+
+
+            alert(
+                "Impossible de charger vos statistiques. Veuillez réessayer ultérieurement."
+            );
+        }
+        finally
+        {
+            statisticsLicenseCheckInProgress = false;
+        }
     }
 );
 

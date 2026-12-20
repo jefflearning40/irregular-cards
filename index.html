@@ -240,7 +240,10 @@
 
         <form id="license-form">
 
-            <div class="license-field">
+            <div
+                class="license-field"
+                id="license-field"
+            >
 
                 <label for="license-key">
                     Clé de licence
@@ -282,9 +285,22 @@
                 Activer plus tard
             </button>
 
+            <button
+                class="license-button"
+                id="license-access-button"
+                type="button"
+                hidden
+                disabled
+            >
+                Accéder à mon espace d'apprentissage
+            </button>
+
         </form>
 
-        <p class="license-information">
+        <p
+            class="license-information"
+            id="license-information"
+        >
             Cette opération n'est nécessaire
             qu'une seule fois par licence.
         </p>

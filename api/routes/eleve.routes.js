@@ -1341,6 +1341,93 @@ router.post(
         }
     }
 );
+/* ==========================================================
+   VÉRIFICATION DE LA LICENCE ÉLÈVE
+========================================================== */
+
+router.get(
+    "/licences/statut",
+    verifyToken,
+    requireStudent,
+    async (request, response) =>
+    {
+        response.setHeader(
+            "Cache-Control",
+            "no-store"
+        );
+
+
+        const eleveId =
+            request.user.id;
+
+
+        const produitId = 1;
+
+
+        try
+        {
+            const [licences] =
+                await database.promise().query(
+                    `
+                        SELECT
+                            id,
+                            produit_id,
+                            type_licence,
+                            periodicite,
+                            statut,
+                            date_activation,
+                            date_expiration
+
+                        FROM licence
+
+                        WHERE eleve_id = ?
+                        AND produit_id = ?
+                        AND type_licence = 'eleve'
+                        AND statut = 'active'
+                        AND date_activation <= NOW()
+                        AND date_expiration > NOW()
+
+                        ORDER BY date_expiration DESC
+
+                        LIMIT 1
+                    `,
+                    [
+                        eleveId,
+                        produitId
+                    ]
+                );
+
+
+            if (licences.length === 0)
+            {
+                return response.status(200).json({
+                    licence_active: false,
+                    licence: null
+                });
+            }
+
+
+            return response.status(200).json({
+                licence_active: true,
+                licence: licences[0]
+            });
+        }
+        catch (error)
+        {
+            console.error(
+                "Erreur de vérification de licence :",
+                error.code || error.name
+            );
+
+
+            return response.status(500).json({
+                error:
+                    "Impossible de vérifier la licence actuellement."
+            });
+        }
+    }
+);
+
 
 /* ==========================================================
    EXPORT

@@ -1150,22 +1150,75 @@ function chooseAdminMode()
 
 async function completeLogin(loginData)
 {
-   /* ======================================================
-   CONNEXION ÉLÈVE
-====================================================== */
+       /* ======================================================
+       CONNEXION ÉLÈVE
+    ====================================================== */
 
-if (loginData.role === "eleve")
-{
-    hideAdmin();
+    if (loginData.role === "eleve")
+    {
+        const sessionToken =
+            apiToken;
 
-    updateWelcomeButtons(true);
 
-    showDeparture();
+        try
+        {
+            const licenseStatus =
+                await getStudentLicenseStatus();
 
-    openLicenseModal();
 
-    return;
-}
+            if (
+                apiToken !== sessionToken ||
+                currentRole !== "eleve"
+            )
+            {
+                return;
+            }
+
+
+            hideAdmin();
+
+            updateWelcomeButtons(true);
+
+            showDeparture();
+
+
+            if (!licenseStatus.licence_active)
+            {
+                openLicenseModal();
+            }
+        }
+        catch (error)
+        {
+            if (apiToken !== sessionToken)
+            {
+                return;
+            }
+
+
+            console.error(error);
+
+
+            logoutUser();
+
+            showPublicWelcome();
+
+            loginForm.reset();
+
+
+            loginError.style.color =
+                "var(--color-error)";
+
+
+            loginError.textContent =
+                "Impossible de vérifier votre licence. Veuillez réessayer ultérieurement.";
+
+
+            openLoginModal();
+        }
+
+
+        return;
+    }
 
     /* ======================================================
        CONNEXION PROFESSEUR

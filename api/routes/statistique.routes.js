@@ -9,7 +9,8 @@ const express = require("express");
 
 const {
     verifyToken,
-    requireProfessor
+    requireProfessor,
+    requireActiveStudentLicense
 } = require("../middleware/auth.middleware");
 
 const database = require("../database");
@@ -20,6 +21,28 @@ const database = require("../database");
 ========================================================== */
 
 const router = express.Router();
+
+
+/* ==========================================================
+   PROTECTION DES STATISTIQUES
+========================================================== */
+
+router.use(
+    verifyToken,
+    (request, response, next) =>
+    {
+        if (request.user.role === "eleve")
+        {
+            return requireActiveStudentLicense(
+                request,
+                response,
+                next
+            );
+        }
+
+        next();
+    }
+);
 
 
 /* ==========================================================
